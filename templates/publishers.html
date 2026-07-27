@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Editoriales — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="row align-items-center my-4">
+  <div class="col">
+    <h2 class="cv-heading mb-0">Editoriales y Distribuidoras</h2>
+    <small class="text-secondary">{{ publishers|length }} registradas</small>
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-warning fw-semibold" data-bs-toggle="modal" data-bs-target="#addModal">
+      <i class="bi bi-plus-lg me-1"></i>Agregar
+    </button>
+  </div>
+</div>
+
+<!-- Filter tabs -->
+<ul class="nav nav-pills mb-4 gap-1" id="pubTabs">
+  <li class="nav-item"><button class="nav-link active" data-filter="all">Todas</button></li>
+  <li class="nav-item"><button class="nav-link" data-filter="publisher">Editoriales</button></li>
+  <li class="nav-item"><button class="nav-link" data-filter="distributor">Distribuidoras</button></li>
+</ul>
+
+<!-- Table -->
+<div class="card cv-card">
+  <div class="table-responsive">
+    <table class="table table-dark table-hover mb-0" id="pubTable">
+      <thead>
+        <tr class="border-secondary">
+          <th class="text-secondary small fw-normal ps-4">Nombre</th>
+          <th class="text-secondary small fw-normal">Tipo</th>
+          <th class="text-secondary small fw-normal">País</th>
+          <th class="text-secondary small fw-normal">Notas</th>
+          <th class="text-secondary small fw-normal text-end pe-4">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in publishers %}
+        <tr data-type="{{ p.type }}" class="border-secondary align-middle">
+          <td class="ps-4 fw-semibold">{{ p.name }}</td>
+          <td>
+            <span class="badge {% if p.type == 'publisher' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}" style="font-size:.65rem">
+              {{ 'Editorial' if p.type == 'publisher' else 'Distribuidora' }}
+            </span>
+          </td>
+          <td class="text-secondary small">{{ p.country or '—' }}</td>
+          <td class="text-secondary small" style="max-width:200px">
+            <span class="text-truncate d-block" title="{{ p.notes }}">{{ p.notes or '—' }}</span>
+          </td>
+          <td class="text-end pe-4">
+            <button class="btn btn-sm btn-outline-light py-0 px-2 me-1"
+                    onclick="openEdit({{ p.id }}, '{{ p.name|replace("'", "\\'") }}', '{{ p.type }}', '{{ p.country|replace("'", "\\'") }}', '{{ p.notes|replace("'", "\\'") }}')">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <form method="post" class="d-inline"
+                  onsubmit="return confirm('¿Eliminar «{{ p.name }}»?')">
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="id" value="{{ p.id }}">
+              <button class="btn btn-sm btn-outline-danger py-0 px-2"><i class="bi bi-trash"></i></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="text-center text-secondary py-5">
+            <i class="bi bi-building" style="font-size:2.5rem"></i>
+            <p class="mt-2">No hay editoriales registradas.</p>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Modal -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <form method="post">
+        <input type="hidden" name="action" value="add">
+        <div class="modal-header border-secondary">
+          <h5 class="modal-title"><i class="bi bi-plus-circle text-warning me-2"></i>Agregar editorial</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small">Nombre <span class="text-warning">*</span></label>
+              <input type="text" name="name" class="form-control cv-input" required placeholder="Ej: Ovni Press">
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small">Tipo</label>
+              <select name="type" class="form-select cv-input">
+                <option value="publisher">Editorial</option>
+                <option value="distributor">Distribuidora</option>
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small">País</label>
+              <input type="text" name="country" class="form-control cv-input" placeholder="Ej: Argentina">
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Notas</label>
+              <input type="text" name="notes" class="form-control cv-input" placeholder="Opcional…">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-secondary">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning btn-sm fw-semibold px-4">Agregar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <form method="post">
+        <input type="hidden" name="action" value="edit">
+        <input type="hidden" name="id" id="editId">
+        <div class="modal-header border-secondary">
+          <h5 class="modal-title"><i class="bi bi-pencil text-warning me-2"></i>Editar editorial</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small">Nombre <span class="text-warning">*</span></label>
+              <input type="text" name="name" id="editName" class="form-control cv-input" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small">Tipo</label>
+              <select name="type" id="editType" class="form-select cv-input">
+                <option value="publisher">Editorial</option>
+                <option value="distributor">Distribuidora</option>
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small">País</label>
+              <input type="text" name="country" id="editCountry" class="form-control cv-input">
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Notas</label>
+              <input type="text" name="notes" id="editNotes" class="form-control cv-input">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-secondary">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning btn-sm fw-semibold px-4">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Filter tabs
+document.querySelectorAll('[data-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const f = btn.dataset.filter;
+    document.querySelectorAll('#pubTable tbody tr[data-type]').forEach(row => {
+      row.style.display = (f === 'all' || row.dataset.type === f) ? '' : 'none';
+    });
+  });
+});
+
+// Edit modal
+const editModal = new bootstrap.Modal(document.getElementById('editModal'));
+function openEdit(id, name, type, country, notes) {
+  document.getElementById('editId').value      = id;
+  document.getElementById('editName').value    = name;
+  document.getElementById('editType').value    = type;
+  document.getElementById('editCountry').value = country;
+  document.getElementById('editNotes').value   = notes;
+  editModal.show();
+}
+</script>
+
+<hr class="border-secondary my-4">
+<h5 class="cv-heading mb-3" style="font-size:1.4rem">Mi colección por editorial</h5>
+<div class="card cv-card">
+  <div class="table-responsive">
+    <table class="table table-dark table-hover mb-0">
+      <thead>
+        <tr class="border-secondary">
+          <th class="ps-4 text-secondary small fw-normal">Editorial</th>
+          <th class="text-secondary small fw-normal text-center">Total</th>
+          <th class="text-secondary small fw-normal text-center">Leídos</th>
+          <th class="text-secondary small fw-normal text-center">Sin leer</th>
+          <th class="text-secondary small fw-normal text-center">Invertido</th>
+          <th class="text-secondary small fw-normal pe-4">% Leído</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in pub_stats %}
+        {% set pct = (s.read_n / s.total * 100)|int if s.total else 0 %}
+        <tr class="border-secondary align-middle">
+          <td class="ps-4 fw-semibold">{{ s.pub }}</td>
+          <td class="text-center text-secondary">{{ s.total }}</td>
+          <td class="text-center text-success">{{ s.read_n }}</td>
+          <td class="text-center {% if s.unread_n > 0 %}text-warning{% else %}text-secondary{% endif %}">{{ s.unread_n }}</td>
+          <td class="text-center text-info">${{ "%.0f"|format(s.spent) }}</td>
+          <td class="pe-4" style="min-width:120px">
+            <div class="d-flex align-items-center gap-2">
+              <div class="progress flex-fill" style="height:6px;background:rgba(255,255,255,.08)">
+                <div class="progress-bar {% if pct==100 %}bg-success{% elif pct>=50 %}bg-warning{% else %}bg-secondary{% endif %}"
+                     style="width:{{ pct }}%"></div>
+              </div>
+              <small class="text-secondary" style="font-size:.7rem;white-space:nowrap">{{ pct }}%</small>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center text-secondary py-4">No hay cómics cargados todavía.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

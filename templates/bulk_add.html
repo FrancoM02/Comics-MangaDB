@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Carga masiva — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-4">
+  <div class="col-lg-7">
+    <div class="d-flex align-items-center mb-4">
+      <a href="{{ url_for('index') }}" class="btn btn-sm btn-outline-secondary me-3"><i class="bi bi-arrow-left"></i></a>
+      <div>
+        <h2 class="cv-heading mb-0">Carga masiva</h2>
+        <small class="text-secondary">Cargá una serie completa en segundos</small>
+      </div>
+    </div>
+
+    <form method="post" id="bulkForm">
+      <div class="card cv-card">
+        <div class="card-body p-4">
+
+          <!-- Categoría -->
+          <div class="mb-4">
+            <label class="form-label fw-semibold">Categoría</label>
+            <div class="d-flex gap-4">
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="category" id="catComic" value="comic" checked>
+                <label class="form-check-label" for="catComic"><i class="bi bi-journal-richtext me-1 text-info"></i>Cómic</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="category" id="catManga" value="manga">
+                <label class="form-check-label" for="catManga"><i class="bi bi-book me-1 text-warning"></i>Manga</label>
+              </div>
+            </div>
+          </div>
+
+          <hr class="border-secondary mb-4">
+
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label fw-semibold">Nombre de la serie <span class="text-warning">*</span></label>
+              <input type="text" name="series" id="fieldSeries" class="form-control cv-input" required
+                     placeholder="Ej: Chainsaw Man, Batman, One Piece…">
+              <div class="form-text text-secondary">Los títulos se generan como «Serie #1», «Serie #2», etc.</div>
+            </div>
+            <input type="hidden" name="title" id="hiddenTitle">
+
+            <!-- Rango -->
+            <div class="col-sm-4">
+              <label class="form-label">Desde el volumen</label>
+              <input type="number" name="num_from" id="numFrom" class="form-control cv-input" value="1" min="1">
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label">Hasta el volumen</label>
+              <input type="number" name="num_to" id="numTo" class="form-control cv-input" value="1" min="1">
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label">Total a crear</label>
+              <div class="form-control cv-input text-warning fw-bold text-center" id="countDisplay">1</div>
+            </div>
+
+            <!-- Editorial -->
+            <div class="col-sm-6">
+              <label class="form-label">Editorial</label>
+              <input type="text" name="publisher" class="form-control cv-input"
+                     placeholder="Ej: Ovni Press, Ivrea…" list="publisherList" autocomplete="off">
+              <datalist id="publisherList"></datalist>
+            </div>
+
+            <!-- Precio -->
+            <div class="col-sm-6">
+              <label class="form-label">Precio por volumen ($)</label>
+              <div class="input-group">
+                <span class="input-group-text cv-input-addon">$</span>
+                <input type="number" name="price" class="form-control cv-input"
+                       min="0" step="0.01" placeholder="0.00" id="priceInput">
+              </div>
+            </div>
+
+            <!-- Guionista / Artista -->
+            <div class="col-sm-6">
+              <label class="form-label">Guionista</label>
+              <input type="text" name="writer" class="form-control cv-input"
+                     placeholder="Ej: Tatsuki Fujimoto" list="writerList" autocomplete="off">
+              <datalist id="writerList"></datalist>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label">Artista</label>
+              <input type="text" name="artist" class="form-control cv-input"
+                     placeholder="Ej: Tatsuki Fujimoto" list="artistList" autocomplete="off">
+              <datalist id="artistList"></datalist>
+            </div>
+
+            <!-- Estado -->
+            <div class="col-sm-6">
+              <label class="form-label">Estado inicial</label>
+              <select name="status" class="form-select cv-input">
+                <option value="unread">Sin leer</option>
+                <option value="read">Leído</option>
+              </select>
+            </div>
+
+            <!-- Colección -->
+            <div class="col-sm-6">
+              <label class="form-label">Asignar a serie existente</label>
+              <select name="collection_id" id="collectionSelect" class="form-select cv-input">
+                <option value="">— Ninguna —</option>
+                {% for col in collections %}
+                  <option value="{{ col.id }}">{{ col.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <!-- Crear nueva serie -->
+            <div class="col-12">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="checkNewColl">
+                <label class="form-check-label text-secondary small" for="checkNewColl">
+                  Crear nueva serie con este nombre
+                </label>
+              </div>
+              <div id="newCollPanel" class="d-none mt-2">
+                <input type="text" name="new_collection_name" id="newCollName"
+                       class="form-control form-control-sm cv-input"
+                       placeholder="Nombre de la nueva serie…">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Preview -->
+        <div class="card-body border-top border-secondary py-3 px-4">
+          <p class="text-secondary small mb-2 fw-semibold text-uppercase">Vista previa</p>
+          <div id="previewList" class="d-flex flex-wrap gap-2"></div>
+          <div id="previewTotal" class="mt-2 text-secondary small"></div>
+        </div>
+
+        <div class="card-footer p-4 d-flex gap-2 justify-content-end">
+          <a href="{{ url_for('index') }}" class="btn btn-outline-secondary px-4">Cancelar</a>
+          <button type="submit" class="btn btn-warning px-4 fw-semibold" id="btnSubmit">
+            <i class="bi bi-lightning-fill me-1"></i>Crear <span id="btnCount">1</span> volumen
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function updatePreview() {
+  const series = document.getElementById('fieldSeries').value.trim();
+  const from   = parseInt(document.getElementById('numFrom').value)||1;
+  const to     = parseInt(document.getElementById('numTo').value)||1;
+  const price  = parseFloat(document.getElementById('priceInput').value)||0;
+  const count  = Math.max(0, to-from+1);
+
+  document.getElementById('countDisplay').textContent = count||'—';
+  document.getElementById('btnCount').textContent     = count;
+  document.getElementById('hiddenTitle').value        = series;
+
+  const list=document.getElementById('previewList'), tot=document.getElementById('previewTotal');
+  list.innerHTML='';
+  if(!series||count<=0){tot.textContent='';return;}
+
+  const MAX=12;
+  for(let i=from;i<=Math.min(to,from+MAX-1);i++){
+    const b=document.createElement('span');
+    b.className='badge bg-dark border border-secondary text-secondary';
+    b.style.fontSize='.72rem';
+    b.textContent=`${series} #${i}`;
+    list.appendChild(b);
+  }
+  if(count>MAX){
+    const m=document.createElement('span');
+    m.className='badge bg-dark border border-secondary text-warning';
+    m.style.fontSize='.72rem';
+    m.textContent=`+${count-MAX} más…`;
+    list.appendChild(m);
+  }
+  tot.textContent=price>0
+    ?`Total: ${count} vol. × $${price.toFixed(0)} = $${(price*count).toFixed(0)}`
+    :`${count} volumen${count!==1?'es':''} en total`;
+}
+
+['fieldSeries','numFrom','numTo','priceInput'].forEach(id=>
+  document.getElementById(id).addEventListener('input',updatePreview));
+
+document.getElementById('numFrom').addEventListener('change',function(){
+  const to=document.getElementById('numTo');
+  if(parseInt(this.value)>parseInt(to.value)) to.value=this.value;
+  updatePreview();
+});
+
+// Inline collection creation
+document.getElementById('checkNewColl').addEventListener('change',function(){
+  const p=document.getElementById('newCollPanel');
+  p.classList.toggle('d-none',!this.checked);
+  if(this.checked){
+    document.getElementById('newCollName').value=document.getElementById('fieldSeries').value.trim();
+    document.getElementById('collectionSelect').value='';
+  } else {
+    document.getElementById('newCollName').value='';
+  }
+});
+document.getElementById('fieldSeries').addEventListener('input',function(){
+  if(document.getElementById('checkNewColl').checked)
+    document.getElementById('newCollName').value=this.value.trim();
+});
+
+// Autocomplete
+(async()=>{
+  try{
+    const pubs=await(await fetch('/api/publishers')).json();
+    const dl=document.getElementById('publisherList');
+    pubs.forEach(p=>{const o=document.createElement('option');o.value=p.name;dl.appendChild(o);});
+  }catch(e){}
+})();
+(async()=>{
+  try{
+    const creators=await(await fetch('/api/creators')).json();
+    const wl=document.getElementById('writerList'),al=document.getElementById('artistList');
+    creators.forEach(c=>{
+      if(c.role==='writer'||c.role==='both'){const o=document.createElement('option');o.value=c.name;wl.appendChild(o);}
+      if(c.role==='artist'||c.role==='both'){const o=document.createElement('option');o.value=c.name;al.appendChild(o);}
+    });
+  }catch(e){}
+})();
+
+updatePreview();
+</script>
+{% endblock %}

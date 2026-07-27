@@ -1,0 +1,211 @@
+/* ── Comic Vault — Global styles ── */
+:root {
+  --cv-bg:      #0f0f1a;
+  --cv-surface: #1a1a2e;
+  --cv-card:    #16213e;
+  --cv-border:  rgba(255,255,255,0.08);
+  --cv-accent:  #ffc107;
+}
+
+body {
+  background-color: var(--cv-bg);
+  color: #dee2e6;
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+}
+
+/* ── Navbar ── */
+.cv-navbar {
+  background: linear-gradient(90deg, #0a0a18 0%, #1a1a2e 100%);
+  border-bottom: 1px solid var(--cv-border);
+  box-shadow: 0 2px 16px rgba(0,0,0,.5);
+}
+.cv-brand {
+  font-family: 'Bangers', cursive;
+  font-size: 1.6rem;
+  letter-spacing: .05em;
+  color: #fff !important;
+}
+
+/* ── Headings ── */
+.cv-heading {
+  font-family: 'Bangers', cursive;
+  font-size: 2rem;
+  letter-spacing: .04em;
+  color: #fff;
+}
+
+/* ── Cards ── */
+.cv-card {
+  background-color: var(--cv-card);
+  border: 1px solid var(--cv-border);
+  border-radius: 12px;
+}
+
+/* ── Form inputs ── */
+.cv-input,
+.cv-input:focus {
+  background-color: #0f0f1a;
+  border-color: rgba(255,255,255,0.15);
+  color: #dee2e6;
+}
+.cv-input:focus {
+  border-color: var(--cv-accent);
+  box-shadow: 0 0 0 .2rem rgba(255,193,7,.15);
+}
+.cv-input-addon {
+  background-color: #1a1a2e;
+  border-color: rgba(255,255,255,0.15);
+  color: #adb5bd;
+}
+
+/* ── Comic card grid ── */
+.cv-comic-card {
+  background-color: var(--cv-card);
+  border: 1px solid var(--cv-border);
+  border-radius: 10px;
+  transition: transform .15s ease, box-shadow .15s ease;
+  overflow: hidden;
+}
+.cv-comic-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+
+/* ── Cover image ── */
+.cv-cover-wrap {
+  position: relative;
+  padding-top: 150%; /* 2:3 ratio */
+  background: #0a0a18;
+  overflow: hidden;
+}
+.cv-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cv-cover-placeholder {
+  position: absolute;
+  inset: 0;
+}
+.cv-status-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: .65rem;
+  padding: .2em .5em;
+  opacity: .9;
+}
+
+/* ── Comic card text ── */
+.cv-comic-title {
+  font-size: .78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #f0f0f0;
+}
+.cv-comic-meta {
+  font-size: .7rem;
+}
+.cv-comic-price {
+  font-size: .75rem;
+  font-weight: 700;
+}
+.cv-stars { line-height: 1; }
+
+/* ── KPI cards ── */
+.cv-kpi { border-radius: 12px; }
+.cv-kpi-icon { font-size: 2rem; display: block; margin-bottom: .5rem; }
+.cv-kpi-value { font-size: 2.2rem; font-weight: 700; color: #fff; line-height: 1; }
+.cv-kpi-label { font-size: .8rem; color: #adb5bd; margin-top: .25rem; }
+
+/* ── Cover upload form ── */
+.cv-cover-upload-wrap {
+  width: 140px;
+  aspect-ratio: 2/3;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px dashed rgba(255,255,255,0.2);
+  background: #0a0a18;
+}
+.cv-cover-placeholder-lg { height: 100%; }
+.cv-cover-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ── Alerts ── */
+.alert-success { background-color: rgba(25,135,84,.15); border-color: #198754; color: #75b798; }
+.alert-warning  { background-color: rgba(255,193,7,.1);  border-color: #ffc107; color: #ffc107; }
+.alert-info     { background-color: rgba(13,202,240,.1); border-color: #0dcaf0; color: #0dcaf0; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--cv-bg); }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+/* ── Collection cards (list view) ── */
+.cv-collection-card {
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.cv-collection-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.cv-coll-cover-wrap {
+  width: 72px;
+  aspect-ratio: 2/3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0a0a18;
+  flex-shrink: 0;
+}
+.cv-coll-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cv-coll-cover-placeholder {
+  width: 100%;
+  height: 100%;
+}
+.cv-status-coll-badge {
+  font-size: .6rem;
+  white-space: nowrap;
+}
+
+/* ── Collection detail header ── */
+.cv-coll-header {
+  background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 100%);
+  border: 1px solid var(--cv-border);
+  border-radius: 14px;
+  padding: 1.5rem;
+}
+.cv-coll-header-cover {
+  width: 120px;
+}
+.cv-coll-cover-lg {
+  width: 100%;
+  aspect-ratio: 2/3;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+  box-shadow: 0 4px 16px rgba(0,0,0,.5);
+}
+.cv-coll-cover-placeholder-lg {
+  width: 100%;
+  aspect-ratio: 2/3;
+  background: #0a0a18;
+  border-radius: 10px;
+  border: 2px dashed rgba(255,255,255,.15);
+}
+
+/* ── Cover picker grid ── */
+.cover-option:hover {
+  outline: 2px solid var(--cv-accent);
+}

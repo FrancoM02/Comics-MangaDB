@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Ajustes — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-4">
+  <div class="col-lg-6">
+    <h2 class="cv-heading mb-4">Ajustes</h2>
+
+    <div class="card cv-card">
+      <div class="card-body p-4">
+        <h5 class="mb-1"><i class="bi bi-key text-warning me-2"></i>ComicVine API Key</h5>
+        <p class="text-secondary small mb-4">
+          Necesitás una key gratuita para buscar e importar cómics automáticamente.
+        </p>
+
+        <!-- Steps to get key -->
+        <div class="card bg-dark border-secondary mb-4">
+          <div class="card-body py-3 px-4">
+            <p class="text-secondary small mb-2 fw-semibold text-uppercase">Cómo obtener tu API Key gratis:</p>
+            <ol class="text-secondary small mb-0 ps-3" style="line-height:2">
+              <li>Entrá a <a href="https://comicvine.gamespot.com/api/" target="_blank" class="text-warning">comicvine.gamespot.com/api</a></li>
+              <li>Creá una cuenta gratis (o iniciá sesión)</li>
+              <li>Copiá tu API Key que aparece en esa página</li>
+              <li>Pegala acá abajo y guardá</li>
+            </ol>
+          </div>
+        </div>
+
+        <form method="post">
+          <label class="form-label">API Key</label>
+          <div class="input-group mb-3">
+            <input type="text" name="cv_api_key" class="form-control cv-input font-monospace"
+                   value="{{ cv_api_key }}" placeholder="Ej: a1b2c3d4e5f6...">
+            <button class="btn btn-warning" type="submit">
+              <i class="bi bi-floppy me-1"></i>Guardar
+            </button>
+          </div>
+        </form>
+
+        {% if cv_api_key %}
+        <div class="alert alert-success py-2 mb-0">
+          <i class="bi bi-check-circle me-2"></i>API Key configurada. Ya podés importar cómics.
+          <a href="{{ url_for('search_import') }}" class="ms-2 fw-semibold">Ir a Importar →</a>
+        </div>
+        {% else %}
+        <div class="alert alert-warning py-2 mb-0">
+          <i class="bi bi-exclamation-triangle me-2"></i>Sin API Key no se pueden importar cómics automáticamente.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

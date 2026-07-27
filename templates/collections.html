@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Series — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="row align-items-center my-4">
+  <div class="col">
+    <h2 class="cv-heading mb-0">Mis Series</h2>
+    <small class="text-secondary">{{ collections|length }} serie{{ 's' if collections|length != 1 }}</small>
+  </div>
+  <div class="col-auto">
+    <a href="{{ url_for('add_collection') }}" class="btn btn-warning fw-semibold">
+      <i class="bi bi-plus-lg me-1"></i>Nueva serie
+    </a>
+  </div>
+</div>
+
+{% if collections %}
+<div class="row g-3">
+  {% for c in collections %}
+  <div class="col-12 col-sm-6 col-lg-4">
+    <div class="card cv-card cv-collection-card h-100">
+      <div class="d-flex gap-3 p-3">
+        <!-- Cover -->
+        <a href="{{ url_for('collection_detail', coll_id=c.id) }}" class="flex-shrink-0">
+          <div class="cv-coll-cover-wrap">
+            {% if c.has_cover %}
+              <img src="{{ url_for('get_collection_cover', coll_id=c.id) }}" class="cv-coll-cover" alt="{{ c.name }}">
+            {% else %}
+              <div class="cv-coll-cover-placeholder d-flex align-items-center justify-content-center">
+                <i class="bi bi-collection text-secondary" style="font-size:2rem"></i>
+              </div>
+            {% endif %}
+          </div>
+        </a>
+
+        <!-- Info -->
+        <div class="flex-fill min-w-0">
+          <div class="d-flex align-items-start justify-content-between gap-1 mb-1">
+            <a href="{{ url_for('collection_detail', coll_id=c.id) }}" class="text-decoration-none">
+              <h6 class="mb-0 fw-bold text-white lh-sm">{{ c.name }}</h6>
+            </a>
+            <span class="badge cv-status-coll-badge flex-shrink-0
+              {% if c.coll_status == 'complete' %}bg-success
+              {% elif c.coll_status == 'paused' %}bg-secondary
+              {% else %}bg-warning text-dark{% endif %}">
+              {% if c.coll_status == 'complete' %}Completa
+              {% elif c.coll_status == 'paused' %}Pausada
+              {% else %}En curso{% endif %}
+            </span>
+          </div>
+          {% if c.publisher %}
+            <p class="text-secondary small mb-2">{{ c.publisher }}</p>
+          {% endif %}
+
+          <!-- Progress -->
+          <div class="d-flex gap-3 mb-2">
+            <div class="text-center">
+              <div class="fw-bold text-white">{{ c.owned }}</div>
+              <div class="text-secondary" style="font-size:.65rem">TENGO</div>
+            </div>
+            {% if c.missing is not none %}
+            <div class="text-center">
+              <div class="fw-bold text-warning">{{ c.missing }}</div>
+              <div class="text-secondary" style="font-size:.65rem">FALTAN</div>
+            </div>
+            {% endif %}
+            <div class="text-center">
+              <div class="fw-bold text-success">{{ c.read }}</div>
+              <div class="text-secondary" style="font-size:.65rem">LEÍDOS</div>
+            </div>
+          </div>
+
+          {% if c.total_issues > 0 %}
+          {% set pct = [(c.owned / c.total_issues * 100)|int, 100]|min %}
+          <div class="progress mb-2" style="height:5px;background:rgba(255,255,255,.1)">
+            <div class="progress-bar bg-warning" style="width:{{ pct }}%"></div>
+          </div>
+          <small class="text-secondary" style="font-size:.65rem">{{ pct }}% de {{ c.total_issues }} tomos</small>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="card-footer p-2 d-flex gap-1 justify-content-end">
+        <a href="{{ url_for('collection_detail', coll_id=c.id) }}" class="btn btn-sm btn-outline-light py-1 px-2">
+          <i class="bi bi-eye"></i>
+        </a>
+        <a href="{{ url_for('edit_collection', coll_id=c.id) }}" class="btn btn-sm btn-outline-light py-1 px-2">
+          <i class="bi bi-pencil"></i>
+        </a>
+        <form method="post" action="{{ url_for('delete_collection', coll_id=c.id) }}"
+              onsubmit="return confirm('¿Eliminar la serie «{{ c.name }}»? Los cómics quedarán sin serie asignada.')">
+          <button class="btn btn-sm btn-outline-danger py-1 px-2"><i class="bi bi-trash"></i></button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% else %}
+<div class="text-center py-5 text-secondary">
+  <i class="bi bi-collection" style="font-size:4rem"></i>
+  <h4 class="mt-3">Todavía no tenés series</h4>
+  <p>Creá una serie para organizar tu colección como en Whakoom.</p>
+  <a href="{{ url_for('add_collection') }}" class="btn btn-warning mt-2">
+    <i class="bi bi-plus-lg me-1"></i>Crear primera serie
+  </a>
+</div>
+{% endif %}
+
+
+<!-- Pagination -->
+{% if pages > 1 %}
+<nav class="mt-4 d-flex justify-content-between align-items-center">
+  <small class="text-secondary">{{ total }} serie{{ 's' if total!=1 }} en total</small>
+  <ul class="pagination pagination-sm mb-0">
+    <li class="page-item {% if page==1 %}disabled{% endif %}">
+      <a class="page-link cv-page-link" href="?page={{ page-1 }}">‹</a>
+    </li>
+    {% for p in range(1, pages+1) %}
+      {% if p==1 or p==pages or (p>=page-2 and p<=page+2) %}
+        <li class="page-item {% if p==page %}active{% endif %}">
+          <a class="page-link cv-page-link" href="?page={{ p }}">{{ p }}</a>
+        </li>
+      {% elif p==page-3 or p==page+3 %}
+        <li class="page-item disabled"><span class="page-link cv-page-link">…</span></li>
+      {% endif %}
+    {% endfor %}
+    <li class="page-item {% if page==pages %}disabled{% endif %}">
+      <a class="page-link cv-page-link" href="?page={{ page+1 }}">›</a>
+    </li>
+  </ul>
+</nav>
+{% endif %}
+<style>
+.cv-page-link { background:var(--cv-card);border-color:var(--cv-border);color:#adb5bd; }
+.page-item.active .cv-page-link { background:var(--cv-accent);border-color:var(--cv-accent);color:#000;font-weight:600; }
+.cv-page-link:hover { background:var(--cv-surface);color:#fff; }
+.page-item.disabled .cv-page-link { background:var(--cv-card);color:#495057; }
+</style>
+
+{% endblock %}

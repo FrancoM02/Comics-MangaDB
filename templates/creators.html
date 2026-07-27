@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}Autores — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="row align-items-center my-4">
+  <div class="col">
+    <h2 class="cv-heading mb-0">Guionistas y Artistas</h2>
+    <small class="text-secondary">{{ creators|length }} registrados</small>
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-warning fw-semibold" data-bs-toggle="modal" data-bs-target="#addModal">
+      <i class="bi bi-plus-lg me-1"></i>Agregar
+    </button>
+  </div>
+</div>
+
+<ul class="nav nav-pills mb-4 gap-1" id="roleTabs">
+  <li class="nav-item"><button class="nav-link active" data-filter="all">Todos</button></li>
+  <li class="nav-item"><button class="nav-link" data-filter="writer">Guionistas</button></li>
+  <li class="nav-item"><button class="nav-link" data-filter="artist">Artistas</button></li>
+  <li class="nav-item"><button class="nav-link" data-filter="both">Ambos</button></li>
+</ul>
+
+<div class="card cv-card">
+  <div class="table-responsive">
+    <table class="table table-dark table-hover mb-0" id="creatorsTable">
+      <thead>
+        <tr class="border-secondary">
+          <th class="text-secondary small fw-normal ps-4">Nombre</th>
+          <th class="text-secondary small fw-normal">Rol</th>
+          <th class="text-secondary small fw-normal">Notas</th>
+          <th class="text-secondary small fw-normal text-end pe-4">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in creators %}
+        <tr data-role="{{ c.role }}" class="border-secondary align-middle">
+          <td class="ps-4 fw-semibold">{{ c.name }}</td>
+          <td>
+            {% if c.role == 'writer' %}
+              <span class="badge bg-info text-dark" style="font-size:.65rem"><i class="bi bi-pen me-1"></i>Guionista</span>
+            {% elif c.role == 'artist' %}
+              <span class="badge bg-success" style="font-size:.65rem"><i class="bi bi-brush me-1"></i>Artista</span>
+            {% else %}
+              <span class="badge bg-warning text-dark" style="font-size:.65rem"><i class="bi bi-person-badge me-1"></i>Guionista y Artista</span>
+            {% endif %}
+          </td>
+          <td class="text-secondary small">{{ c.notes or '—' }}</td>
+          <td class="text-end pe-4">
+            <button class="btn btn-sm btn-outline-light py-0 px-2 me-1"
+                    onclick="openEdit({{ c.id }},'{{ c.name|replace("'","\\'") }}','{{ c.role }}','{{ c.notes|replace("'","\\'") }}')">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <form method="post" class="d-inline" onsubmit="return confirm('¿Eliminar «{{ c.name }}»?')">
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="id" value="{{ c.id }}">
+              <button class="btn btn-sm btn-outline-danger py-0 px-2"><i class="bi bi-trash"></i></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-center text-secondary py-5">
+          <i class="bi bi-person-badge" style="font-size:2.5rem"></i>
+          <p class="mt-2">No hay autores registrados aún. Se agregan solos al cargar cómics.</p>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Modal -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <form method="post">
+        <input type="hidden" name="action" value="add">
+        <div class="modal-header border-secondary">
+          <h5 class="modal-title"><i class="bi bi-plus-circle text-warning me-2"></i>Agregar autor</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small">Nombre <span class="text-warning">*</span></label>
+              <input type="text" name="name" class="form-control cv-input" required placeholder="Ej: Frank Miller">
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small">Rol</label>
+              <select name="role" class="form-select cv-input">
+                <option value="writer">Guionista</option>
+                <option value="artist">Artista</option>
+                <option value="both">Guionista y Artista</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Notas</label>
+              <input type="text" name="notes" class="form-control cv-input" placeholder="Opcional…">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-secondary">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning btn-sm fw-semibold px-4">Agregar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <form method="post">
+        <input type="hidden" name="action" value="edit">
+        <input type="hidden" name="id" id="editId">
+        <div class="modal-header border-secondary">
+          <h5 class="modal-title"><i class="bi bi-pencil text-warning me-2"></i>Editar autor</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small">Nombre</label>
+              <input type="text" name="name" id="editName" class="form-control cv-input" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label small">Rol</label>
+              <select name="role" id="editRole" class="form-select cv-input">
+                <option value="writer">Guionista</option>
+                <option value="artist">Artista</option>
+                <option value="both">Guionista y Artista</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Notas</label>
+              <input type="text" name="notes" id="editNotes" class="form-control cv-input">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-secondary">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-warning btn-sm fw-semibold px-4">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const f = btn.dataset.filter;
+    document.querySelectorAll('#creatorsTable tbody tr[data-role]').forEach(row => {
+      row.style.display = (f==='all' || row.dataset.role===f) ? '' : 'none';
+    });
+  });
+});
+const editModal = new bootstrap.Modal(document.getElementById('editModal'));
+function openEdit(id, name, role, notes) {
+  document.getElementById('editId').value   = id;
+  document.getElementById('editName').value  = name;
+  document.getElementById('editRole').value  = role;
+  document.getElementById('editNotes').value = notes;
+  editModal.show();
+}
+</script>
+{% endblock %}

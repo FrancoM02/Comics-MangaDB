@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}{% if action=='add' %}Nueva serie{% else %}Editar serie{% endif %} — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-4">
+  <div class="col-lg-6">
+    <div class="d-flex align-items-center mb-4">
+      <a href="{{ url_for('collections') }}" class="btn btn-sm btn-outline-secondary me-3">
+        <i class="bi bi-arrow-left"></i>
+      </a>
+      <h2 class="cv-heading mb-0">
+        {% if action=='add' %}Nueva serie{% else %}Editar serie{% endif %}
+      </h2>
+    </div>
+
+    <form method="post" enctype="multipart/form-data">
+      <div class="card cv-card">
+        <div class="card-body p-4">
+
+          <!-- Cover -->
+          <div class="text-center mb-4">
+            <div class="cv-cover-upload-wrap mx-auto" style="width:110px">
+              {% if collection and collection.cover %}
+                <img src="{{ url_for('get_collection_cover', coll_id=collection.id) }}"
+                     class="cv-cover-preview" id="coverPreview" alt="Portada">
+              {% else %}
+                <div class="cv-cover-placeholder-lg d-flex flex-column align-items-center justify-content-center" id="coverPlaceholder">
+                  <i class="bi bi-collection text-secondary" style="font-size:2.5rem"></i>
+                </div>
+                <img src="" class="cv-cover-preview d-none" id="coverPreview" alt="Portada">
+              {% endif %}
+            </div>
+            <input type="hidden" name="cover_url_selected" id="coverUrlSelected">
+            <div class="d-flex gap-2 justify-content-center mt-3 flex-wrap">
+              <label class="btn btn-sm btn-outline-secondary" for="coverInput">
+                <i class="bi bi-upload me-1"></i>Subir
+              </label>
+              <button type="button" class="btn btn-sm btn-outline-warning" id="btnSearchCover">
+                <i class="bi bi-search me-1"></i>Buscar portada
+              </button>
+            </div>
+            <input type="file" id="coverInput" name="cover" accept="image/*" class="d-none">
+          </div>
+
+          <!-- Cover search panel -->
+          <div id="coverSearchPanel" class="d-none mb-4">
+            <div class="card bg-dark border-secondary">
+              <div class="card-body p-3">
+                <div class="d-flex gap-2 mb-3">
+                  <input type="text" id="coverSearchInput" class="form-control form-control-sm cv-input"
+                         placeholder="Nombre de la serie…">
+                  <button type="button" class="btn btn-sm btn-warning px-3" id="btnDoCoverSearch">
+                    <i class="bi bi-search"></i>
+                  </button>
+                </div>
+                <div id="coverSearchStatus" class="text-center text-secondary small d-none">
+                  <span class="spinner-border spinner-border-sm me-1"></span>Buscando…
+                </div>
+                <div id="coverSearchResults" class="row g-2"></div>
+              </div>
+            </div>
+          </div>
+
+          <hr class="border-secondary mb-4">
+
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label">Nombre de la serie <span class="text-warning">*</span></label>
+              <input type="text" name="name" class="form-control cv-input" required id="fieldName"
+                     value="{{ collection.name if collection else '' }}"
+                     placeholder="Ej: Batman: Leyendas del Caballero Oscuro">
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label">Editorial</label>
+              <input type="text" name="publisher" class="form-control cv-input"
+                     value="{{ collection.publisher if collection else '' }}"
+                     placeholder="Ej: Ovni Press, DC, Marvel…">
+            </div>
+            <div class="col-sm-3">
+              <label class="form-label">Total de tomos</label>
+              <input type="number" name="total_issues" class="form-control cv-input" min="0"
+                     value="{{ collection.total_issues if collection else '' }}"
+                     placeholder="Ej: 15">
+            </div>
+            <div class="col-sm-3">
+              <label class="form-label">Estado</label>
+              <select name="coll_status" class="form-select cv-input">
+                <option value="collecting" {% if not collection or collection.coll_status=='collecting' %}selected{% endif %}>En curso</option>
+                <option value="complete"   {% if collection and collection.coll_status=='complete'   %}selected{% endif %}>Completa</option>
+                <option value="paused"     {% if collection and collection.coll_status=='paused'     %}selected{% endif %}>Pausada</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Notas</label>
+              <textarea name="notes" class="form-control cv-input" rows="2"
+                        placeholder="Descripción, arco, edición especial…">{{ collection.notes if collection else '' }}</textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-footer p-4 d-flex gap-2 justify-content-end">
+          <a href="{{ url_for('collections') }}" class="btn btn-outline-secondary px-4">Cancelar</a>
+          <button type="submit" class="btn btn-warning px-4 fw-semibold">
+            <i class="bi bi-floppy me-1"></i>
+            {% if action=='add' %}Crear serie{% else %}Guardar cambios{% endif %}
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('coverInput').addEventListener('change', function() {
+  const file = this.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    showCoverPreview(e.target.result);
+    document.getElementById('coverUrlSelected').value = '';
+  };
+  reader.readAsDataURL(file);
+});
+
+function showCoverPreview(src) {
+  const img = document.getElementById('coverPreview');
+  const ph  = document.getElementById('coverPlaceholder');
+  img.src = src;
+  img.classList.remove('d-none');
+  if (ph) ph.classList.add('d-none');
+}
+
+document.getElementById('btnSearchCover').addEventListener('click', () => {
+  const panel = document.getElementById('coverSearchPanel');
+  panel.classList.toggle('d-none');
+  if (!panel.classList.contains('d-none')) {
+    const name = document.getElementById('fieldName').value.trim();
+    document.getElementById('coverSearchInput').value = name || '';
+    document.getElementById('coverSearchInput').focus();
+  }
+});
+
+document.getElementById('btnDoCoverSearch').addEventListener('click', doSearchCovers);
+document.getElementById('coverSearchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); doSearchCovers(); }
+});
+
+async function doSearchCovers() {
+  const q = document.getElementById('coverSearchInput').value.trim();
+  if (!q) return;
+  document.getElementById('coverSearchStatus').classList.remove('d-none');
+  document.getElementById('coverSearchResults').innerHTML = '';
+  try {
+    const res  = await fetch('/api/cover-search?q=' + encodeURIComponent(q));
+    const data = await res.json();
+    renderCoverResults(data.results || []);
+  } catch(e) {
+    document.getElementById('coverSearchResults').innerHTML =
+      '<p class="text-danger small">Error al buscar.</p>';
+  } finally {
+    document.getElementById('coverSearchStatus').classList.add('d-none');
+  }
+}
+
+function renderCoverResults(results) {
+  const grid = document.getElementById('coverSearchResults');
+  if (!results.length) {
+    grid.innerHTML = '<p class="text-secondary small text-center w-100">Sin resultados.</p>';
+    return;
+  }
+  grid.innerHTML = '';
+  results.forEach(r => {
+    const col = document.createElement('div');
+    col.className = 'col-3';
+    col.innerHTML = `
+      <div class="cover-option position-relative" style="cursor:pointer;border-radius:6px;overflow:hidden;aspect-ratio:2/3;background:#0a0a18"
+           title="${r.title}" onclick="selectCover('${r.full}', this)">
+        <img src="${r.thumb}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block"
+             onerror="this.parentElement.style.display='none'">
+        <div class="cover-option-check d-none position-absolute d-flex align-items-center justify-content-center"
+             style="inset:0;background:rgba(255,193,7,.35)">
+          <i class="bi bi-check-circle-fill text-warning" style="font-size:1.5rem"></i>
+        </div>
+      </div>`;
+    grid.appendChild(col);
+  });
+}
+
+function selectCover(fullUrl, el) {
+  document.querySelectorAll('.cover-option-check').forEach(c => c.classList.add('d-none'));
+  el.querySelector('.cover-option-check').classList.remove('d-none');
+  document.getElementById('coverUrlSelected').value = fullUrl;
+  showCoverPreview(fullUrl);
+  document.getElementById('coverInput').value = '';
+}
+</script>
+{% endblock %}

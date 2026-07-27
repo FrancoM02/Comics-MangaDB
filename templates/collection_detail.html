@@ -1,0 +1,402 @@
+{% extends "base.html" %}
+{% block title %}{{ coll.name }} — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="cv-coll-header mb-4 mt-3">
+  <div class="d-flex gap-4 align-items-start">
+    <div class="cv-coll-header-cover flex-shrink-0">
+      {% if coll.cover %}
+        <img src="{{ url_for('get_collection_cover', coll_id=coll.id) }}" class="cv-coll-cover-lg" alt="{{ coll.name }}">
+      {% else %}
+        <div class="cv-coll-cover-placeholder-lg d-flex align-items-center justify-content-center">
+          <i class="bi bi-collection text-secondary" style="font-size:3rem"></i>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="flex-fill">
+      {% if coll.publisher %}
+        <div class="text-warning small fw-semibold mb-1 text-uppercase" style="letter-spacing:.05em">{{ coll.publisher }}</div>
+      {% endif %}
+      <h2 class="cv-heading mb-2">{{ coll.name }}</h2>
+
+      <div class="d-flex gap-2 flex-wrap mb-3">
+        <span class="badge {% if coll.coll_status=='complete' %}bg-success{% elif coll.coll_status=='paused' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
+          {% if coll.coll_status=='complete' %}<i class="bi bi-check-circle me-1"></i>Completa
+          {% elif coll.coll_status=='paused' %}<i class="bi bi-pause-circle me-1"></i>Pausada
+          {% else %}<i class="bi bi-arrow-repeat me-1"></i>En curso{% endif %}
+        </span>
+        {% if total > 0 %}
+          <span class="badge bg-dark border border-secondary">{{ total }} tomos en total</span>
+        {% endif %}
+      </div>
+
+      <div class="d-flex gap-4 mb-3">
+        <div><div class="fw-bold fs-4 text-white">{{ owned }}</div><div class="text-secondary small">TENGO</div></div>
+        {% if missing is not none %}
+        <div><div class="fw-bold fs-4 text-warning">{{ missing }}</div><div class="text-secondary small">ME FALTAN</div></div>
+        {% endif %}
+        <div><div class="fw-bold fs-4 text-success">{{ read }}</div><div class="text-secondary small">LEÍDOS</div></div>
+        <div><div class="fw-bold fs-4 text-secondary">{{ owned - read }}</div><div class="text-secondary small">SIN LEER</div></div>
+      </div>
+
+      {% if total > 0 %}
+      {% set pct = [(owned / total * 100)|int, 100]|min %}
+      <div class="progress mb-1" style="height:8px;max-width:320px;background:rgba(255,255,255,.1)">
+        <div class="progress-bar bg-warning" style="width:{{ pct }}%"></div>
+      </div>
+      <small class="text-secondary">{{ pct }}% de la colección</small>
+      {% endif %}
+
+      {% if coll.notes %}<p class="text-secondary small mt-2 mb-0">{{ coll.notes }}</p>{% endif %}
+    </div>
+
+    <div class="d-flex flex-column gap-2 flex-shrink-0">
+      <a href="{{ url_for('edit_collection', coll_id=coll.id) }}" class="btn btn-sm btn-outline-light">
+        <i class="bi bi-pencil me-1"></i>Editar
+      </a>
+      <a href="{{ url_for('add_comic') }}" class="btn btn-sm btn-warning">
+        <i class="bi bi-plus-lg me-1"></i>Agregar tomo
+      </a>
+    </div>
+  </div>
+</div>
+
+<hr class="border-secondary mb-4">
+
+{% if comics %}
+<!-- Filter bar -->
+<div class="d-flex gap-2 mb-3 align-items-center flex-wrap">
+  <span class="text-secondary small">{{ comics|length }} tomo{{ 's' if comics|length != 1 }}</span>
+  <div class="ms-auto d-flex gap-2">
+    <button class="btn btn-sm btn-outline-success" id="btnMarkAllRead" title="Marcar todos como leídos">
+      <i class="bi bi-check2-all me-1"></i>Marcar todos leídos
+    </button>
+    <div class="btn-group btn-group-sm">
+      <button class="btn btn-outline-secondary cv-view-btn active" id="btnGrid"><i class="bi bi-grid-3x3-gap"></i></button>
+      <button class="btn btn-outline-secondary cv-view-btn" id="btnList"><i class="bi bi-list-ul"></i></button>
+    </div>
+  </div>
+</div>
+
+<!-- Grid view -->
+<div id="viewGrid">
+  <div class="row g-3">
+    {% for c in comics %}
+    <div class="col-6 col-sm-4 col-md-3 col-lg-2">
+      <div class="card cv-comic-card h-100">
+        <div class="cv-cover-wrap" style="cursor:pointer" onclick="openQuickView({{ c.id }})">
+          {% if c.cover %}
+            <img src="{{ url_for('get_cover', comic_id=c.id) }}" class="cv-cover" alt="{{ c.title }}" loading="lazy">
+          {% else %}
+            <div class="cv-cover-placeholder d-flex flex-column align-items-center justify-content-center">
+              <i class="bi bi-journal-bookmark text-secondary" style="font-size:2.5rem"></i>
+            </div>
+          {% endif %}
+          <span class="cv-status-badge badge {% if c.status=='read' %}bg-success{% else %}bg-secondary{% endif %} cv-toggle-status"
+                data-id="{{ c.id }}" data-status="{{ c.status }}" style="cursor:pointer"
+                title="Clic para cambiar estado">
+            {% if c.status=='read' %}<i class="bi bi-check2"></i>{% else %}<i class="bi bi-bookmark"></i>{% endif %}
+            {% if c.number %}#{{ c.number }}{% endif %}
+          </span>
+        </div>
+        <div class="card-body p-2 d-flex flex-column">
+          <div class="cv-inline-stars mb-1" data-id="{{ c.id }}" data-rating="{{ c.rating or 0 }}">
+            {% for i in range(1,6) %}
+            <i class="bi bi-star{% if c.rating and i<=c.rating %}-fill text-warning{% else %} text-secondary{% endif %} cv-star-inline"
+               data-val="{{ i }}" style="font-size:.7rem;cursor:pointer"></i>
+            {% endfor %}
+          </div>
+          <p class="cv-comic-title mb-0">{{ c.title }}</p>
+          {% if c.price %}<p class="cv-comic-price mt-auto mb-0 text-warning">${{ "%.0f"|format(c.price) }}</p>{% endif %}
+        </div>
+        <div class="card-footer p-2 d-flex gap-1">
+          <a href="{{ url_for('edit_comic', comic_id=c.id) }}" class="btn btn-sm btn-outline-light flex-fill py-1">
+            <i class="bi bi-pencil"></i>
+          </a>
+          <button class="btn btn-sm btn-outline-danger py-1 px-2 cv-btn-delete"
+                  data-id="{{ c.id }}" data-title="{{ c.title|replace('"','&quot;') }}">
+            <i class="bi bi-trash"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- List view -->
+<div id="viewList" class="d-none">
+  <div class="card cv-card">
+    <div class="table-responsive">
+      <table class="table table-dark table-hover mb-0 align-middle" style="font-size:.84rem">
+        <thead><tr class="border-secondary text-secondary small fw-normal">
+          <th style="width:44px"></th>
+          <th>Título</th><th class="text-center" style="width:70px">Nº</th>
+          <th class="text-center" style="width:110px">Estado</th>
+          <th style="width:110px">Rating</th>
+          <th class="text-end pe-3" style="width:80px">Precio</th>
+          <th style="width:60px"></th>
+        </tr></thead>
+        <tbody>
+          {% for c in comics %}
+          <tr class="border-secondary" style="cursor:pointer" onclick="openQuickView({{ c.id }})">
+            <td class="ps-2">
+              {% if c.cover %}
+                <img src="{{ url_for('get_cover', comic_id=c.id) }}" style="width:30px;height:45px;object-fit:cover;border-radius:3px">
+              {% else %}
+                <div style="width:30px;height:45px;background:#0a0a18;border-radius:3px"></div>
+              {% endif %}
+            </td>
+            <td class="fw-semibold text-white">{{ c.title }}</td>
+            <td class="text-center text-secondary">{{ c.number or '—' }}</td>
+            <td class="text-center">
+              <span class="badge {% if c.status=='read' %}bg-success{% else %}bg-secondary{% endif %} cv-toggle-status"
+                    data-id="{{ c.id }}" data-status="{{ c.status }}" style="cursor:pointer;font-size:.65rem">
+                {% if c.status=='read' %}Leído{% else %}Sin leer{% endif %}
+              </span>
+            </td>
+            <td>
+              <span class="cv-inline-stars" data-id="{{ c.id }}" data-rating="{{ c.rating or 0 }}">
+                {% for i in range(1,6) %}
+                <i class="bi bi-star{% if c.rating and i<=c.rating %}-fill text-warning{% else %} text-secondary{% endif %} cv-star-inline"
+                   data-val="{{ i }}" style="font-size:.75rem;cursor:pointer"></i>
+                {% endfor %}
+              </span>
+            </td>
+            <td class="text-end pe-3 text-warning fw-semibold">
+              {% if c.price %}${{ "%.0f"|format(c.price) }}{% else %}—{% endif %}
+            </td>
+            <td onclick="event.stopPropagation()">
+              <div class="d-flex gap-1 justify-content-end pe-2">
+                <a href="{{ url_for('edit_comic', comic_id=c.id) }}" class="btn btn-sm btn-outline-light py-0 px-2" onclick="event.stopPropagation()">
+                  <i class="bi bi-pencil"></i>
+                </a>
+                <button class="btn btn-sm btn-outline-danger py-0 px-2 cv-btn-delete"
+                        data-id="{{ c.id }}" data-title="{{ c.title|replace('"','&quot;') }}">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% else %}
+<div class="text-center py-5 text-secondary">
+  <i class="bi bi-journal-x" style="font-size:3rem"></i>
+  <h5 class="mt-3">No hay tomos en esta serie todavía</h5>
+  <a href="{{ url_for('add_comic') }}" class="btn btn-warning mt-2">
+    <i class="bi bi-plus-lg me-1"></i>Agregar primer tomo
+  </a>
+</div>
+{% endif %}
+
+<!-- Quick View Modal -->
+<div class="modal fade" id="quickViewModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <div class="modal-header border-secondary py-2">
+        <h6 class="modal-title text-white fw-bold" id="qvTitle">—</h6>
+        <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-0">
+        <div class="d-flex gap-3 p-3">
+          <div style="width:90px;flex-shrink:0">
+            <img id="qvCover" src="" style="width:90px;height:135px;object-fit:cover;border-radius:6px;background:#0a0a18;display:block">
+            <div id="qvNoCover" class="d-flex align-items-center justify-content-center" style="width:90px;height:135px;background:#0a0a18;border-radius:6px;display:none!important">
+              <i class="bi bi-journal-bookmark text-secondary" style="font-size:2.5rem"></i>
+            </div>
+          </div>
+          <div class="flex-fill">
+            <div class="d-flex gap-1 mb-2 flex-wrap">
+              <span id="qvCatBadge" class="badge bg-info text-dark" style="font-size:.65rem">Cómic</span>
+              <span id="qvStatusBadge" class="badge bg-secondary" style="cursor:pointer;font-size:.65rem" title="Clic para cambiar">Sin leer</span>
+            </div>
+            <p class="text-secondary small mb-1" id="qvSeries"></p>
+            <div id="qvStars" class="mb-2"></div>
+            <table class="table table-dark table-sm mb-0" style="font-size:.78rem">
+              <tbody id="qvDetails"></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="text-secondary small px-3 pb-2 mb-0" id="qvNotes" style="font-style:italic;display:none"></p>
+      </div>
+      <div class="modal-footer border-secondary py-2 gap-2">
+        <button class="btn btn-sm btn-outline-danger" id="qvDelete"><i class="bi bi-trash me-1"></i>Eliminar</button>
+        <a href="#" class="btn btn-sm btn-warning ms-auto fw-semibold" id="qvEdit"><i class="bi bi-pencil me-1"></i>Editar</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <div class="modal-body text-center py-4">
+        <i class="bi bi-trash3 text-danger" style="font-size:2.5rem"></i>
+        <h6 class="mt-3 mb-1">¿Eliminar este cómic?</h6>
+        <p class="text-secondary small mb-0" id="deleteTitle"></p>
+      </div>
+      <div class="modal-footer border-secondary justify-content-center gap-2 py-2">
+        <button class="btn btn-sm btn-outline-secondary px-4" data-bs-dismiss="modal">Cancelar</button>
+        <form id="deleteForm" method="post">
+          <button type="submit" class="btn btn-sm btn-danger px-4">Eliminar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── View toggle ────────────────────────────────────────────────────────────
+const SK = 'cv_coll_view';
+function setView(m) {
+  const g = m!=='list';
+  document.getElementById('viewGrid').classList.toggle('d-none',!g);
+  document.getElementById('viewList').classList.toggle('d-none', g);
+  document.getElementById('btnGrid').classList.toggle('active', g);
+  document.getElementById('btnList').classList.toggle('active',!g);
+  sessionStorage.setItem(SK, m);
+}
+document.getElementById('btnGrid').addEventListener('click',()=>setView('grid'));
+document.getElementById('btnList').addEventListener('click',()=>setView('list'));
+setView(sessionStorage.getItem(SK)||'grid');
+
+// ── Toggle status ─────────────────────────────────────────────────────────
+document.querySelectorAll('.cv-toggle-status').forEach(badge => {
+  badge.addEventListener('click', async e => {
+    e.stopPropagation();
+    const res  = await fetch(`/api/toggle-status/${badge.dataset.id}`,{method:'POST'});
+    const data = await res.json();
+    const isRead = data.status==='read';
+    badge.dataset.status = data.status;
+    badge.className = `cv-status-badge badge ${isRead?'bg-success':'bg-secondary'} cv-toggle-status`;
+    badge.style.cursor = 'pointer';
+    const num = badge.textContent.match(/#\d+/)?.[0]||'';
+    badge.innerHTML = (isRead?'<i class="bi bi-check2"></i>':'<i class="bi bi-bookmark"></i>')+' '+num;
+  });
+});
+
+// ── Mark all read ──────────────────────────────────────────────────────────
+document.getElementById('btnMarkAllRead')?.addEventListener('click', async () => {
+  const badges = document.querySelectorAll('.cv-toggle-status[data-status="unread"]');
+  if (!badges.length) return;
+  const btn = document.getElementById('btnMarkAllRead');
+  btn.disabled = true;
+  for (const b of badges) {
+    await fetch(`/api/toggle-status/${b.dataset.id}`,{method:'POST'});
+    b.dataset.status='read';
+    b.className='cv-status-badge badge bg-success cv-toggle-status';
+    b.style.cursor='pointer';
+    const num = b.textContent.match(/#\d+/)?.[0]||'';
+    b.innerHTML='<i class="bi bi-check2"></i> '+num;
+  }
+  btn.innerHTML='<i class="bi bi-check2-all me-1"></i>¡Todo leído!';
+  btn.classList.replace('btn-outline-success','btn-success');
+});
+
+// ── Inline stars ───────────────────────────────────────────────────────────
+document.querySelectorAll('.cv-inline-stars').forEach(wrap => {
+  const id = wrap.dataset.id;
+  let current = parseInt(wrap.dataset.rating)||0;
+  const stars = wrap.querySelectorAll('.cv-star-inline');
+  function paint(n) {
+    stars.forEach((s,i)=>{
+      s.classList.toggle('bi-star-fill',i<n); s.classList.toggle('bi-star',i>=n);
+      s.classList.toggle('text-warning',i<n); s.classList.toggle('text-secondary',i>=n);
+    });
+  }
+  paint(current);
+  stars.forEach(s=>{
+    s.addEventListener('mouseenter',()=>paint(parseInt(s.dataset.val)));
+    s.addEventListener('mouseleave',()=>paint(current));
+    s.addEventListener('click',async e=>{
+      e.stopPropagation();
+      const v=parseInt(s.dataset.val), nr=(v===current)?0:v;
+      await fetch(`/api/set-rating/${id}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rating:nr})});
+      current=nr; wrap.dataset.rating=nr; paint(nr);
+    });
+  });
+});
+
+// ── Soft delete ────────────────────────────────────────────────────────────
+const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
+function triggerDelete(id,title){
+  document.getElementById('deleteTitle').textContent=title;
+  document.getElementById('deleteForm').action=`/delete/${id}`;
+  deleteModal.show();
+}
+document.querySelectorAll('.cv-btn-delete').forEach(btn=>{
+  btn.addEventListener('click',e=>{e.stopPropagation();triggerDelete(btn.dataset.id,btn.dataset.title);});
+});
+
+// ── Quick view ─────────────────────────────────────────────────────────────
+const qvModal=new bootstrap.Modal(document.getElementById('quickViewModal'));
+let qvCurrentId=null;
+async function openQuickView(id){
+  qvCurrentId=id;
+  const res=await fetch(`/api/comic/${id}`);
+  const c=await res.json();
+  document.getElementById('qvTitle').textContent=c.title;
+  document.getElementById('qvSeries').textContent=c.series?(c.series+(c.number?' #'+c.number:'')):'';
+  const img=document.getElementById('qvCover'),nc=document.getElementById('qvNoCover');
+  if(c.has_cover){img.src=`/cover/${id}?t=${Date.now()}`;img.style.display='block';nc.style.display='none';}
+  else{img.style.display='none';nc.style.display='flex';}
+  const cb=document.getElementById('qvCatBadge');
+  cb.textContent=c.category==='manga'?'Manga':'Cómic';
+  cb.className=`badge ${c.category==='manga'?'bg-warning text-dark':'bg-info text-dark'}`;
+  const sb=document.getElementById('qvStatusBadge');
+  sb.textContent=c.status==='read'?'Leído':'Sin leer';
+  sb.className=`badge ${c.status==='read'?'bg-success':'bg-secondary'}`;
+  sb.style.cursor='pointer';
+  document.getElementById('qvStars').innerHTML=Array.from({length:5},(_,i)=>
+    `<i class="bi bi-star${i<c.rating?'-fill text-warning':' text-secondary'}" style="font-size:.85rem"></i>`
+  ).join('');
+  const rows=[
+    c.publisher&&['Editorial',c.publisher],
+    (c.writer||c.artist)&&['Autores',[c.writer,c.artist].filter(Boolean).join(' / ')],
+    c.price&&['Precio',`$${Math.round(c.price)}`],
+  ].filter(Boolean);
+  document.getElementById('qvDetails').innerHTML=rows.map(([k,v])=>
+    `<tr><td class="text-secondary pe-3" style="white-space:nowrap">${k}</td><td>${v}</td></tr>`
+  ).join('');
+  const notesEl=document.getElementById('qvNotes');
+  notesEl.textContent=c.notes||''; notesEl.style.display=c.notes?'block':'none';
+  document.getElementById('qvEdit').href=`/edit/${id}`;
+  qvModal.show();
+}
+document.getElementById('qvStatusBadge')?.addEventListener('click',async()=>{
+  if(!qvCurrentId)return;
+  const res=await fetch(`/api/toggle-status/${qvCurrentId}`,{method:'POST'});
+  const d=await res.json();
+  const sb=document.getElementById('qvStatusBadge');
+  sb.textContent=d.status==='read'?'Leído':'Sin leer';
+  sb.className=`badge ${d.status==='read'?'bg-success':'bg-secondary'}`;
+  document.querySelectorAll(`.cv-toggle-status[data-id="${qvCurrentId}"]`).forEach(b=>{
+    b.dataset.status=d.status;
+    b.className=`cv-status-badge badge ${d.status==='read'?'bg-success':'bg-secondary'} cv-toggle-status`;
+    const num=b.textContent.match(/#\d+/)?.[0]||'';
+    b.innerHTML=(d.status==='read'?'<i class="bi bi-check2"></i>':'<i class="bi bi-bookmark"></i>')+' '+num;
+  });
+});
+document.getElementById('qvDelete')?.addEventListener('click',()=>{
+  if(!qvCurrentId)return;
+  qvModal.hide();
+  setTimeout(()=>triggerDelete(qvCurrentId,document.getElementById('qvTitle').textContent),200);
+});
+</script>
+<style>
+.cv-view-btn.active{background:rgba(255,193,7,.15);border-color:var(--cv-accent);color:var(--cv-accent);}
+.cv-inline-stars{display:inline-flex;gap:1px;}
+.cv-star-inline{transition:transform .1s;}
+.cv-star-inline:hover{transform:scale(1.3);}
+</style>
+{% endblock %}

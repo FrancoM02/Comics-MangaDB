@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+{% block title %}Importar — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="my-4">
+  <h2 class="cv-heading mb-1">Buscar e Importar</h2>
+  <p class="text-secondary mb-4">Buscá cómics en ComicVine o manga en MangaDex / AniList.</p>
+
+  <!-- Tabs -->
+  <ul class="nav nav-pills mb-4 gap-2" id="importTabs">
+    <li class="nav-item">
+      <button class="nav-link active d-flex align-items-center gap-2" id="tabComic" data-tab="comic">
+        <i class="bi bi-book"></i> Cómic <small class="text-muted ms-1">ComicVine</small>
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link d-flex align-items-center gap-2" id="tabManga" data-tab="manga">
+        <i class="bi bi-journals"></i> Manga <small class="text-muted ms-1">MangaDex · AniList</small>
+      </button>
+    </li>
+  </ul>
+
+  <!-- ══ COMIC TAB ══════════════════════════════════════════════════════════ -->
+  <div id="panelComic">
+    {% if not has_key %}
+    <div class="alert alert-warning d-flex align-items-center gap-3 mb-4">
+      <i class="bi bi-key fs-4"></i>
+      <div>Necesitás una <strong>ComicVine API Key</strong> para buscar cómics.
+        <a href="{{ url_for('settings') }}" class="btn btn-sm btn-warning ms-3">
+          <i class="bi bi-gear me-1"></i>Ir a Ajustes
+        </a>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card cv-card mb-4">
+      <div class="card-body p-4">
+        <div class="row g-3 align-items-end">
+          <div class="col-sm-5">
+            <label class="form-label">Serie o título</label>
+            <div class="input-group">
+              <span class="input-group-text cv-input-addon"><i class="bi bi-search"></i></span>
+              <input type="text" id="cvQuery" class="form-control cv-input"
+                     placeholder="Ej: Batman, X-Men…" {% if not has_key %}disabled{% endif %}>
+            </div>
+          </div>
+          <div class="col-sm-2">
+            <label class="form-label">Número (opcional)</label>
+            <input type="text" id="cvIssue" class="form-control cv-input"
+                   placeholder="Ej: 1, 42" {% if not has_key %}disabled{% endif %}>
+          </div>
+          <div class="col-sm-2">
+            <button id="btnCvSearch" class="btn btn-warning w-100" {% if not has_key %}disabled{% endif %}>
+              <i class="bi bi-search me-1"></i>Buscar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="cvStatus"  class="text-secondary text-center py-3 d-none">
+      <div class="spinner-border spinner-border-sm text-warning me-2"></div>Buscando en ComicVine…
+    </div>
+    <div id="cvError"   class="alert alert-danger d-none"></div>
+    <div id="cvCount"   class="text-secondary small mb-3 d-none"></div>
+    <div id="cvGrid"    class="row g-3"></div>
+  </div>
+
+  <!-- ══ MANGA TAB ══════════════════════════════════════════════════════════ -->
+  <div id="panelManga" class="d-none">
+    <div class="card cv-card mb-4">
+      <div class="card-body p-4">
+        <div class="row g-3 align-items-end">
+          <div class="col-sm-5">
+            <label class="form-label">Nombre del manga</label>
+            <div class="input-group">
+              <span class="input-group-text cv-input-addon"><i class="bi bi-search"></i></span>
+              <input type="text" id="mgQuery" class="form-control cv-input"
+                     placeholder="Ej: Chainsaw Man, Berserk, Dragon Ball…">
+            </div>
+          </div>
+          <div class="col-sm-2">
+            <label class="form-label">Tomo (opcional)</label>
+            <input type="text" id="mgNumber" class="form-control cv-input" placeholder="Ej: 5">
+          </div>
+          <div class="col-sm-2">
+            <button id="btnMgSearch" class="btn btn-warning w-100">
+              <i class="bi bi-search me-1"></i>Buscar
+            </button>
+          </div>
+        </div>
+        <div class="mt-2">
+          <small class="text-secondary">
+            <i class="bi bi-info-circle me-1"></i>
+            Fuentes: <span class="text-warning">MangaDex</span> y <span class="text-info">AniList</span>.
+            Si no encontrás, probá con el nombre en inglés o japonés romanizado.
+          </small>
+        </div>
+      </div>
+    </div>
+
+    <div id="mgStatus" class="text-secondary text-center py-3 d-none">
+      <div class="spinner-border spinner-border-sm text-warning me-2"></div>Buscando manga…
+    </div>
+    <div id="mgError"  class="alert alert-danger d-none"></div>
+    <div id="mgCount"  class="text-secondary small mb-3 d-none"></div>
+    <div id="mgGrid"   class="row g-3"></div>
+  </div>
+</div>
+
+<!-- ══ IMPORT MODAL (shared) ════════════════════════════════════════════════ -->
+<div class="modal fade" id="importModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title" id="importModalTitle">
+          <i class="bi bi-cloud-download me-2 text-warning"></i>Importar
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <!-- Preview -->
+        <div class="d-flex gap-3 mb-3">
+          <img id="mCover" src="" alt="Portada"
+               style="width:80px;height:120px;object-fit:cover;border-radius:6px;background:#0a0a18;flex-shrink:0">
+          <div>
+            <p class="mb-1 fw-bold" id="mTitle"></p>
+            <p class="text-secondary small mb-0" id="mMeta"></p>
+            <p class="text-secondary small mb-0" id="mDate"></p>
+            <p class="text-secondary small mb-0 fst-italic" id="mAlt"></p>
+          </div>
+        </div>
+        <!-- Desc -->
+        <p class="text-secondary small mb-3" id="mDesc" style="display:none"></p>
+        <!-- Fields -->
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label small">Precio pagado ($)</label>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text cv-input-addon">$</span>
+              <input type="number" id="mPrice" class="form-control cv-input" min="0" step="0.01" placeholder="0">
+            </div>
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Estado</label>
+            <select id="mStatus" class="form-select form-select-sm cv-input">
+              <option value="unread">Sin leer</option>
+              <option value="read">Leído</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small">Colección (opcional)</label>
+            <select id="mCollection" class="form-select form-select-sm cv-input">
+              <option value="">— Sin colección —</option>
+              {% for c in collections %}
+                <option value="{{ c.id }}">{{ c.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small">Notas</label>
+            <input type="text" id="mNotes" class="form-control form-control-sm cv-input"
+                   placeholder="Edición especial, estado…">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button id="btnImport" class="btn btn-warning btn-sm fw-semibold px-4">
+          <i class="bi bi-plus-lg me-1"></i>Agregar a mi colección
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedItem = null;
+let importMode   = 'comic';  // 'comic' | 'manga'
+const importModal = new bootstrap.Modal(document.getElementById('importModal'));
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+document.querySelectorAll('[data-tab]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.getElementById('panelComic').classList.toggle('d-none', tab !== 'comic');
+    document.getElementById('panelManga').classList.toggle('d-none', tab !== 'manga');
+  });
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function setStatus(prefix, state, msg='') {
+  ['Status','Error','Count'].forEach(s => document.getElementById(prefix+s).classList.add('d-none'));
+  if (state === 'loading') {
+    document.getElementById(prefix+'Status').classList.remove('d-none');
+    document.getElementById(prefix+'Grid').innerHTML = '';
+  } else if (state === 'error') {
+    document.getElementById(prefix+'Error').textContent = msg;
+    document.getElementById(prefix+'Error').classList.remove('d-none');
+    document.getElementById(prefix+'Grid').innerHTML = '';
+  } else if (state === 'empty') {
+    document.getElementById(prefix+'Grid').innerHTML =
+      '<div class="col-12 text-center text-secondary py-4">' +
+      '<i class="bi bi-search" style="font-size:2.5rem"></i>' +
+      '<p class="mt-2">Sin resultados. Probá otro nombre.</p></div>';
+  }
+}
+
+function showToast(msg, type='success') {
+  const t = document.createElement('div');
+  t.className = `alert alert-${type} position-fixed bottom-0 end-0 m-3 shadow`;
+  t.style.zIndex = 9999;
+  t.innerHTML = `<i class="bi bi-${type==='success'?'check-circle':'exclamation-triangle'} me-2"></i>${msg}
+    <a href="/" class="ms-2 fw-semibold">Ver colección →</a>`;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 5000);
+}
+
+function sourceLabel(source) {
+  if (source === 'mangadex') return '<span class="badge" style="background:#FF6740;font-size:.55rem">MangaDex</span>';
+  if (source === 'anilist')  return '<span class="badge" style="background:#02A9FF;font-size:.55rem">AniList</span>';
+  return '';
+}
+
+// ── Render card grid ──────────────────────────────────────────────────────────
+function renderGrid(gridId, results, mode) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+  results.forEach(item => {
+    const col = document.createElement('div');
+    col.className = 'col-6 col-sm-4 col-md-3 col-lg-2';
+    const safeItem = JSON.stringify(item).replace(/'/g,"&#39;");
+    col.innerHTML = `
+      <div class="card cv-comic-card h-100" style="cursor:pointer"
+           onclick='openImport(${safeItem},"${mode}")'>
+        <div class="cv-cover-wrap">
+          ${item.cover_url
+            ? `<img src="${item.cover_url}" class="cv-cover" loading="lazy"
+                    onerror="this.style.display='none'">`
+            : `<div class="cv-cover-placeholder d-flex align-items-center justify-content-center">
+                 <i class="bi bi-journal-bookmark text-secondary" style="font-size:2.5rem"></i>
+               </div>`}
+          ${item.number ? `<span class="cv-status-badge badge bg-dark border border-secondary">#${item.number}</span>` : ''}
+        </div>
+        <div class="card-body p-2">
+          <p class="cv-comic-title mb-1">${item.title || item.series || ''}</p>
+          ${item.series && item.title !== item.series
+            ? `<p class="cv-comic-meta text-secondary mb-1">${item.series}</p>` : ''}
+          ${item.date ? `<p class="cv-comic-meta text-secondary mb-1">${item.date}</p>` : ''}
+          ${item.source ? sourceLabel(item.source) : ''}
+        </div>
+        <div class="card-footer p-2">
+          <button class="btn btn-sm btn-warning w-100 py-1 fw-semibold" style="font-size:.75rem">
+            <i class="bi bi-plus-lg me-1"></i>Importar
+          </button>
+        </div>
+      </div>`;
+    grid.appendChild(col);
+  });
+}
+
+// ── Open import modal ─────────────────────────────────────────────────────────
+function openImport(item, mode) {
+  selectedItem = item;
+  importMode   = mode;
+  const numStr = item.number ? ` #${item.number}` : '';
+  document.getElementById('importModalTitle').innerHTML =
+    `<i class="bi bi-cloud-download me-2 text-warning"></i>` +
+    (mode === 'manga' ? 'Importar Manga' : 'Importar Cómic');
+  document.getElementById('mTitle').textContent = (item.title || item.series || '') ;
+  document.getElementById('mMeta').textContent  = [item.series, item.publisher].filter(Boolean).join(' · ');
+  document.getElementById('mDate').textContent  = item.date ? `Año: ${item.date}` : '';
+  const altEl = document.getElementById('mAlt');
+  altEl.textContent = item.alt_title || '';
+  altEl.style.display = item.alt_title ? '' : 'none';
+  const descEl = document.getElementById('mDesc');
+  descEl.textContent = item.desc || '';
+  descEl.style.display = item.desc ? '' : 'none';
+  const img = document.getElementById('mCover');
+  img.src = item.cover_hd || item.cover_url || '';
+  img.style.display = img.src ? '' : 'none';
+  document.getElementById('mPrice').value      = '';
+  document.getElementById('mStatus').value     = 'unread';
+  document.getElementById('mNotes').value      = '';
+  document.getElementById('mCollection').value = '';
+  importModal.show();
+}
+
+// ── Do import ─────────────────────────────────────────────────────────────────
+document.getElementById('btnImport').addEventListener('click', async () => {
+  if (!selectedItem) return;
+  const btn = document.getElementById('btnImport');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Importando…';
+
+  const endpoint = importMode === 'manga' ? '/api/manga-import' : '/api/cv-import';
+  const payload  = {
+    ...selectedItem,
+    price:         parseFloat(document.getElementById('mPrice').value) || 0,
+    status:        document.getElementById('mStatus').value,
+    notes:         document.getElementById('mNotes').value.trim(),
+    collection_id: document.getElementById('mCollection').value || null,
+  };
+
+  try {
+    const res  = await fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      importModal.hide();
+      showToast(data.message, 'success');
+    } else {
+      showToast('Error al importar.', 'danger');
+    }
+  } catch(e) {
+    showToast('Error de conexión.', 'danger');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i>Agregar a mi colección';
+  }
+});
+
+// ── ComicVine search ──────────────────────────────────────────────────────────
+async function doCvSearch() {
+  const q     = document.getElementById('cvQuery').value.trim();
+  const issue = document.getElementById('cvIssue').value.trim();
+  if (!q) return;
+  setStatus('cv', 'loading');
+  try {
+    const res  = await fetch('/api/cv-search?' + new URLSearchParams({q, issue}));
+    const data = await res.json();
+    if (data.error) { setStatus('cv','error', data.error); return; }
+    const results = data.results || [];
+    if (!results.length) { setStatus('cv','empty'); return; }
+    setStatus('cv','done');
+    document.getElementById('cvCount').textContent =
+      results.length + ' resultado' + (results.length!==1?'s':'') + ' encontrado' + (results.length!==1?'s':'');
+    document.getElementById('cvCount').classList.remove('d-none');
+    renderGrid('cvGrid', results, 'comic');
+  } catch(e) {
+    setStatus('cv','error','Error de conexión.');
+  }
+}
+document.getElementById('btnCvSearch').addEventListener('click', doCvSearch);
+document.getElementById('cvQuery').addEventListener('keydown', e => { if(e.key==='Enter') doCvSearch(); });
+document.getElementById('cvIssue').addEventListener('keydown', e => { if(e.key==='Enter') doCvSearch(); });
+
+// ── Manga search ──────────────────────────────────────────────────────────────
+async function doMangaSearch() {
+  const q      = document.getElementById('mgQuery').value.trim();
+  const number = document.getElementById('mgNumber').value.trim();
+  if (!q) return;
+  setStatus('mg', 'loading');
+  try {
+    const res  = await fetch('/api/manga-search?' + new URLSearchParams({q, number}));
+    const data = await res.json();
+    const results = data.results || [];
+    if (!results.length) { setStatus('mg','empty'); return; }
+    setStatus('mg','done');
+    document.getElementById('mgCount').textContent =
+      results.length + ' resultado' + (results.length!==1?'s':'') + ' encontrado' + (results.length!==1?'s':'');
+    document.getElementById('mgCount').classList.remove('d-none');
+    renderGrid('mgGrid', results, 'manga');
+  } catch(e) {
+    setStatus('mg','error','Error de conexión.');
+  }
+}
+document.getElementById('btnMgSearch').addEventListener('click', doMangaSearch);
+document.getElementById('mgQuery').addEventListener('keydown',  e => { if(e.key==='Enter') doMangaSearch(); });
+document.getElementById('mgNumber').addEventListener('keydown', e => { if(e.key==='Enter') doMangaSearch(); });
+</script>
+{% endblock %}

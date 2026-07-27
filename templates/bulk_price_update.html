@@ -1,0 +1,429 @@
+{% extends "base.html" %}
+{% block title %}Edición masiva — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="my-4">
+  <div class="d-flex align-items-center mb-1">
+    <a href="{{ url_for('index') }}" class="btn btn-sm btn-outline-secondary me-3"><i class="bi bi-arrow-left"></i></a>
+    <div>
+      <h2 class="cv-heading mb-0">Edición masiva</h2>
+      <small class="text-secondary">Seleccioná, editá varios campos a la vez y guardá todo junto</small>
+    </div>
+  </div>
+
+  <!-- ── Price find-and-replace card ── -->
+  <div class="card cv-card my-4 border-warning" style="border-color:rgba(255,193,7,.3)!important">
+    <div class="card-body py-3 px-4">
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <i class="bi bi-arrow-left-right text-warning"></i>
+        <span class="fw-semibold">Reemplazar precio en masa</span>
+        <span class="text-secondary small ms-1">— útil para actualizaciones de precio por formato</span>
+      </div>
+      <form method="post" action="{{ url_for('bulk_price_update') }}">
+        <input type="hidden" name="action" value="price_replace">
+        <input type="hidden" name="_series" value="{{ selected_series }}">
+        <div class="row g-2 align-items-end">
+          <!-- Price chips from actual collection -->
+          {% if price_groups %}
+          <div class="col-12 mb-1">
+            <span class="text-secondary small me-2">Precios en tu colección:</span>
+            {% for g in price_groups %}
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 me-1 mb-1 cv-price-chip"
+                    data-price="{{ g.pr|int }}" style="font-size:.72rem">
+              ${{ g.pr|int }} <span class="text-secondary">({{ g.qty }})</span>
+            </button>
+            {% endfor %}
+          </div>
+          {% endif %}
+
+          <div class="col-sm-2">
+            <label class="form-label small">Precio actual ($) <span class="text-warning">*</span></label>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text cv-input-addon">$</span>
+              <input type="number" name="from_price" id="fromPrice" class="form-control cv-input"
+                     min="0" step="1" placeholder="Ej: 9500">
+            </div>
+          </div>
+
+          <div class="col-auto d-flex align-items-end pb-1">
+            <i class="bi bi-arrow-right text-warning fs-5"></i>
+          </div>
+
+          <div class="col-sm-2">
+            <label class="form-label small">Nuevo precio ($) <span class="text-warning">*</span></label>
+            <div class="input-group input-group-sm">
+              <span class="input-group-text cv-input-addon">$</span>
+              <input type="number" name="to_price" id="toPrice" class="form-control cv-input"
+                     min="0" step="1" placeholder="Ej: 11000">
+            </div>
+          </div>
+
+          <div class="col-sm-2">
+            <label class="form-label small">Solo para editorial</label>
+            <select name="pub_filter" class="form-select form-select-sm cv-input">
+              <option value="">— Todas —</option>
+              {% for p in pub_list %}
+              <option value="{{ p.publisher }}" {% if p.publisher==selected_publisher %}selected{% endif %}>{{ p.publisher }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-sm-3">
+            <label class="form-label small">&nbsp;</label>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-outline-warning" id="btnPreviewReplace">
+                <i class="bi bi-eye me-1"></i>Vista previa
+              </button>
+              <button type="submit" class="btn btn-sm btn-warning fw-semibold" id="btnDoReplace">
+                <i class="bi bi-lightning-fill me-1"></i>Reemplazar
+              </button>
+            </div>
+          </div>
+
+          <!-- Preview count -->
+          <div class="col-12 d-none" id="replacePreviewInfo">
+            <small class="text-warning">
+              <i class="bi bi-info-circle me-1"></i>
+              <span id="replacePreviewText"></span>
+            </small>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── Filters ── -->
+  <form method="get" class="card cv-card mb-4" id="filterForm">
+    <div class="card-body py-3">
+      <div class="row g-2 align-items-end">
+        <div class="col-sm-3">
+          <div class="input-group">
+            <span class="input-group-text cv-input-addon"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control cv-input" name="search" value="{{ search }}" placeholder="Título o serie…">
+          </div>
+        </div>
+        <div class="col-sm-2">
+          <select class="form-select cv-input" name="series">
+            <option value="">Todas las series</option>
+            {% for s in series_list %}
+              <option value="{{ s.series }}" {% if s.series==selected_series %}selected{% endif %}>{{ s.series }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-sm-2">
+          <select class="form-select cv-input" name="publisher">
+            <option value="">Todas las editoriales</option>
+            {% for p in pub_list %}
+              <option value="{{ p.publisher }}" {% if p.publisher==selected_publisher %}selected{% endif %}>{{ p.publisher }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-sm-2">
+          <select class="form-select cv-input" name="category">
+            <option value="">Cómic y Manga</option>
+            <option value="comic" {% if selected_category=='comic' %}selected{% endif %}>Solo Cómic</option>
+            <option value="manga" {% if selected_category=='manga' %}selected{% endif %}>Solo Manga</option>
+          </select>
+        </div>
+        <!-- Price filter -->
+        <div class="col-sm-2">
+          <div class="input-group">
+            <span class="input-group-text cv-input-addon" title="Filtrar por precio exacto">$</span>
+            <input type="number" class="form-control cv-input" name="price_exact"
+                   value="{{ price_exact }}" placeholder="Precio exacto…" min="0" step="1"
+                   title="Filtrar por precio exacto">
+          </div>
+        </div>
+        <div class="col-sm-1 d-flex gap-1">
+          <button type="submit" class="btn btn-warning flex-fill">OK</button>
+          <a href="{{ url_for('bulk_price_update') }}" class="btn btn-outline-secondary px-2"><i class="bi bi-x-lg"></i></a>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <!-- ── Edit table ── -->
+  <form method="post" id="bulkForm">
+    <input type="hidden" name="action" value="save">
+    <input type="hidden" name="_search"    value="{{ search }}">
+    <input type="hidden" name="_series"    value="{{ selected_series }}">
+    <input type="hidden" name="_publisher" value="{{ selected_publisher }}">
+
+    <div class="card cv-card">
+      <!-- Sticky toolbar -->
+      <div class="card-body py-3 border-bottom border-secondary sticky-top" style="background:#16213e;z-index:10">
+        <div class="row g-2 align-items-end">
+          <div class="col-auto d-flex align-items-center gap-3">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" id="checkAll">
+              <label class="form-check-label text-secondary small" for="checkAll">Todos</label>
+            </div>
+            <span class="badge bg-dark border border-secondary text-warning" id="selectedCount">0 sel.</span>
+          </div>
+          <div class="col-auto text-secondary small" style="padding-top:.4rem">
+            <i class="bi bi-lightning-fill text-warning me-1"></i>Aplicar a seleccionados:
+          </div>
+          <div class="col-sm-2">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text cv-input-addon"><i class="bi bi-building"></i></span>
+              <input type="text" id="batchPub" class="form-control cv-input" placeholder="Editorial…" list="batchPubList">
+              <datalist id="batchPubList">{% for p in all_pubs %}<option value="{{ p }}">{% endfor %}</datalist>
+            </div>
+          </div>
+          <div class="col-sm-2">
+            <select id="batchStatus" class="form-select form-select-sm cv-input">
+              <option value="">— Estado —</option>
+              <option value="unread">Sin leer</option>
+              <option value="read">Leído</option>
+            </select>
+          </div>
+          <div class="col-sm-2">
+            <select id="batchCategory" class="form-select form-select-sm cv-input">
+              <option value="">— Categoría —</option>
+              <option value="comic">Cómic</option>
+              <option value="manga">Manga</option>
+            </select>
+          </div>
+          <div class="col-sm-2">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text cv-input-addon">$</span>
+              <input type="number" id="batchPrice" class="form-control cv-input" placeholder="Precio…" min="0" step="1">
+            </div>
+          </div>
+          <div class="col-auto">
+            <button type="button" class="btn btn-sm btn-warning fw-semibold" id="btnApply">
+              <i class="bi bi-check2-all me-1"></i>Aplicar
+            </button>
+          </div>
+          <div class="col-auto ms-auto">
+            <button type="submit" class="btn btn-sm btn-success fw-semibold px-3">
+              <i class="bi bi-floppy me-1"></i>Guardar todo
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-dark table-hover mb-0 align-middle" style="font-size:.82rem">
+          <thead class="text-secondary small fw-normal">
+            <tr class="border-secondary">
+              <th class="ps-3" style="width:36px"></th>
+              <th>Título</th>
+              <th style="width:90px">Nº</th>
+              <th style="width:180px">Editorial</th>
+              <th style="width:120px">Estado</th>
+              <th style="width:100px">Categoría</th>
+              <th style="width:130px">Precio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in comics %}
+            {% set cat = c.category or 'comic' %}
+            <tr class="border-secondary cv-bulk-row" data-id="{{ c.id }}">
+              <td class="ps-3">
+                <input class="form-check-input cv-row-check" type="checkbox" name="comic_ids" value="{{ c.id }}">
+              </td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  {% if c.cover %}
+                    <img src="{{ url_for('get_cover', comic_id=c.id) }}"
+                         style="width:26px;height:39px;object-fit:cover;border-radius:3px;flex-shrink:0">
+                  {% else %}
+                    <div style="width:26px;height:39px;background:#0a0a18;border-radius:3px;flex-shrink:0"></div>
+                  {% endif %}
+                  <div>
+                    <div class="fw-semibold text-white lh-sm" style="max-width:220px" title="{{ c.title }}">
+                      {{ c.title|truncate(40,true,'…') }}
+                    </div>
+                    {% if c.series %}<div class="text-secondary" style="font-size:.7rem">{{ c.series }}</div>{% endif %}
+                  </div>
+                </div>
+              </td>
+              <td class="text-secondary">{{ c.number or '—' }}</td>
+              <td>
+                <input type="text" name="publisher_{{ c.id }}" value="{{ c.publisher or '' }}"
+                       class="form-control form-control-sm cv-input cv-field-pub" style="font-size:.78rem" list="batchPubList">
+              </td>
+              <td>
+                <select name="status_{{ c.id }}" class="form-select form-select-sm cv-input cv-field-status">
+                  <option value="unread" {% if c.status=='unread' %}selected{% endif %}>Sin leer</option>
+                  <option value="read"   {% if c.status=='read'   %}selected{% endif %}>Leído</option>
+                </select>
+              </td>
+              <td>
+                <select name="category_{{ c.id }}" class="form-select form-select-sm cv-input cv-field-cat">
+                  <option value="comic" {% if cat=='comic' %}selected{% endif %}>Cómic</option>
+                  <option value="manga" {% if cat=='manga' %}selected{% endif %}>Manga</option>
+                </select>
+              </td>
+              <td>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text cv-input-addon" style="padding:.2rem .35rem">$</span>
+                  <input type="number" name="price_{{ c.id }}" value="{{ c.price|int if c.price else '' }}"
+                         min="0" step="1" class="form-control cv-input cv-field-price"
+                         style="font-size:.78rem;padding:.2rem .35rem">
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-secondary py-5">
+              <i class="bi bi-search" style="font-size:2.5rem"></i>
+              <p class="mt-2">Sin resultados con esos filtros.</p>
+            </td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card-footer p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="text-secondary small">
+          {{ total }} total
+          {% if pages > 1 %} · mostrando {{ (page-1)*per_page+1 }}–{{ [page*per_page,total]|min }}{% endif %}
+          · <span class="text-warning" id="footerCount">0 seleccionados</span>
+        </div>
+        {% if pages > 1 %}
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item {% if page==1 %}disabled{% endif %}">
+            <a class="page-link cv-page-link" href="?page={{ page-1 }}&search={{ search }}&series={{ selected_series }}&publisher={{ selected_publisher }}&category={{ selected_category }}&price_exact={{ price_exact }}">‹</a>
+          </li>
+          {% for p in range(1, pages+1) %}
+            {% if p==1 or p==pages or (p>=page-2 and p<=page+2) %}
+              <li class="page-item {% if p==page %}active{% endif %}">
+                <a class="page-link cv-page-link" href="?page={{ p }}&search={{ search }}&series={{ selected_series }}&publisher={{ selected_publisher }}&category={{ selected_category }}&price_exact={{ price_exact }}">{{ p }}</a>
+              </li>
+            {% elif p==page-3 or p==page+3 %}
+              <li class="page-item disabled"><span class="page-link cv-page-link">…</span></li>
+            {% endif %}
+          {% endfor %}
+          <li class="page-item {% if page==pages %}disabled{% endif %}">
+            <a class="page-link cv-page-link" href="?page={{ page+1 }}&search={{ search }}&series={{ selected_series }}&publisher={{ selected_publisher }}&category={{ selected_category }}&price_exact={{ price_exact }}">›</a>
+          </li>
+        </ul>
+        {% endif %}
+        <button type="submit" class="btn btn-success fw-semibold px-4">
+          <i class="bi bi-floppy me-1"></i>Guardar todo
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Price chips ────────────────────────────────────────────────────────────
+document.querySelectorAll('.cv-price-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.getElementById('fromPrice').value = chip.dataset.price;
+    chip.classList.add('btn-warning'); chip.classList.remove('btn-outline-secondary');
+    setTimeout(()=>{ chip.classList.remove('btn-warning'); chip.classList.add('btn-outline-secondary'); }, 600);
+  });
+});
+
+// ── Preview replace ────────────────────────────────────────────────────────
+document.getElementById('btnPreviewReplace').addEventListener('click', async () => {
+  const from = document.getElementById('fromPrice').value.trim();
+  const to   = document.getElementById('toPrice').value.trim();
+  if (!from || !to) return;
+  try {
+    const res  = await fetch(`/api/price-replace-preview?from=${from}&to=${to}`);
+    const data = await res.json();
+    const info = document.getElementById('replacePreviewInfo');
+    const text = document.getElementById('replacePreviewText');
+    info.classList.remove('d-none');
+    text.textContent = data.count > 0
+      ? `Se actualizarán ${data.count} cómic${data.count!==1?'s':''} de $${parseInt(from).toLocaleString()} → $${parseInt(to).toLocaleString()}`
+      : `No hay cómics con precio $${parseInt(from).toLocaleString()} en tu colección.`;
+  } catch(e) {}
+});
+
+// ── Dirty tracking ─────────────────────────────────────────────────────────
+const originals = {};
+document.querySelectorAll('.cv-bulk-row').forEach(row => {
+  const id = row.dataset.id;
+  originals[id] = {
+    pub:    row.querySelector('.cv-field-pub').value,
+    status: row.querySelector('.cv-field-status').value,
+    cat:    row.querySelector('.cv-field-cat').value,
+    price:  row.querySelector('.cv-field-price').value,
+  };
+});
+function markDirty(row) {
+  const id = row.dataset.id;
+  const cur = {
+    pub:    row.querySelector('.cv-field-pub').value,
+    status: row.querySelector('.cv-field-status').value,
+    cat:    row.querySelector('.cv-field-cat').value,
+    price:  row.querySelector('.cv-field-price').value,
+  };
+  row.classList.toggle('cv-row-dirty', JSON.stringify(cur) !== JSON.stringify(originals[id]));
+}
+document.querySelectorAll('.cv-field-pub,.cv-field-status,.cv-field-cat,.cv-field-price').forEach(el => {
+  el.addEventListener('change', () => markDirty(el.closest('tr')));
+  el.addEventListener('input',  () => markDirty(el.closest('tr')));
+});
+
+// ── Select / deselect ──────────────────────────────────────────────────────
+const checkAll = document.getElementById('checkAll');
+const rowChecks = () => document.querySelectorAll('.cv-row-check');
+function updateCount() {
+  const n = [...rowChecks()].filter(c=>c.checked).length;
+  document.getElementById('selectedCount').textContent = `${n} sel.`;
+  document.getElementById('footerCount').textContent   = `${n} seleccionado${n!==1?'s':''}`;
+}
+checkAll.addEventListener('change', function() { rowChecks().forEach(c=>c.checked=this.checked); updateCount(); });
+document.addEventListener('change', e => {
+  if (e.target.classList.contains('cv-row-check')) {
+    checkAll.checked = [...rowChecks()].every(c=>c.checked); updateCount();
+  }
+});
+document.querySelectorAll('.cv-bulk-row').forEach(row => {
+  row.addEventListener('click', e => {
+    const tag = e.target.tagName.toLowerCase();
+    if (tag==='input'||tag==='select'||tag==='option'||tag==='button') return;
+    const cb = row.querySelector('.cv-row-check');
+    cb.checked = !cb.checked;
+    checkAll.checked = [...rowChecks()].every(c=>c.checked); updateCount();
+  });
+});
+
+// ── Batch apply ────────────────────────────────────────────────────────────
+document.getElementById('btnApply').addEventListener('click', () => {
+  const pub    = document.getElementById('batchPub').value.trim();
+  const status = document.getElementById('batchStatus').value;
+  const cat    = document.getElementById('batchCategory').value;
+  const price  = document.getElementById('batchPrice').value.trim();
+  if (!pub && !status && !cat && !price) { document.getElementById('batchPub').focus(); return; }
+
+  document.querySelectorAll('.cv-bulk-row').forEach(row => {
+    if (!row.querySelector('.cv-row-check')?.checked) return;
+    if (pub)    { row.querySelector('.cv-field-pub').value    = pub;    markDirty(row); }
+    if (status) { row.querySelector('.cv-field-status').value = status; markDirty(row); }
+    if (cat)    { row.querySelector('.cv-field-cat').value    = cat;    markDirty(row); }
+    if (price)  { row.querySelector('.cv-field-price').value  = price;  markDirty(row); }
+  });
+
+  const btn = document.getElementById('btnApply');
+  btn.innerHTML='✓ Aplicado'; btn.classList.replace('btn-warning','btn-success');
+  setTimeout(()=>{ btn.innerHTML='<i class="bi bi-check2-all me-1"></i>Aplicar'; btn.classList.replace('btn-success','btn-warning'); }, 1200);
+  setTimeout(()=>{ document.getElementById('batchPub').value=''; document.getElementById('batchStatus').value=''; document.getElementById('batchCategory').value=''; document.getElementById('batchPrice').value=''; },50);
+});
+
+// ── Unsaved changes warning ────────────────────────────────────────────────
+let hasChanges = false;
+document.querySelectorAll('.cv-field-pub,.cv-field-status,.cv-field-cat,.cv-field-price').forEach(el=>{
+  el.addEventListener('change',()=>hasChanges=true);
+  el.addEventListener('input', ()=>hasChanges=true);
+});
+window.addEventListener('beforeunload',e=>{ if(hasChanges){e.preventDefault();e.returnValue='';} });
+document.getElementById('bulkForm').addEventListener('submit',()=>hasChanges=false);
+</script>
+
+<style>
+.cv-row-dirty { background-color:rgba(255,193,7,.06)!important; }
+.cv-page-link { background:var(--cv-card);border-color:var(--cv-border);color:#adb5bd; }
+.page-item.active .cv-page-link { background:var(--cv-accent);border-color:var(--cv-accent);color:#000;font-weight:600; }
+.cv-page-link:hover { background:var(--cv-surface);color:#fff; }
+.page-item.disabled .cv-page-link { background:var(--cv-card);color:#495057; }
+</style>
+{% endblock %}

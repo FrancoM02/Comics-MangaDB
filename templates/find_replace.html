@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Buscar y reemplazar — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center my-4">
+  <div class="col-lg-8">
+    <div class="d-flex align-items-center mb-4">
+      <a href="{{ url_for('index') }}" class="btn btn-sm btn-outline-secondary me-3">
+        <i class="bi bi-arrow-left"></i>
+      </a>
+      <div>
+        <h2 class="cv-heading mb-0">Buscar y reemplazar</h2>
+        <small class="text-secondary">Renombrá títulos, series o editoriales en masa</small>
+      </div>
+    </div>
+
+    <div class="card cv-card mb-4">
+      <div class="card-body p-4">
+        <div class="row g-3">
+          <div class="col-sm-4">
+            <label class="form-label">Campo a modificar</label>
+            <select id="frField" class="form-select cv-input">
+              <option value="title">Título</option>
+              <option value="series">Serie</option>
+              <option value="publisher">Editorial</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label">Buscar <span class="text-warning">*</span></label>
+            <input type="text" id="frFind" class="form-control cv-input" placeholder="Texto a buscar…">
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label">Reemplazar con</label>
+            <input type="text" id="frReplace" class="form-control cv-input" placeholder="Dejar vacío para eliminar">
+          </div>
+          <div class="col-12 d-flex align-items-center gap-4">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" id="frCaseSensitive">
+              <label class="form-check-label small text-secondary" for="frCaseSensitive">
+                Distinguir mayúsculas/minúsculas
+              </label>
+            </div>
+            <div class="ms-auto d-flex gap-2">
+              <button class="btn btn-outline-warning px-4" id="btnPreview">
+                <i class="bi bi-eye me-1"></i>Vista previa
+              </button>
+              <button class="btn btn-warning px-4 fw-semibold" id="btnApply" disabled>
+                <i class="bi bi-check2-all me-1"></i>Aplicar a <span id="applyCount">0</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Preview results -->
+    <div id="previewPanel" class="d-none">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="text-secondary small">
+          <span id="previewCount" class="text-warning fw-bold">0</span> coincidencias encontradas
+        </span>
+        <span class="text-secondary small fst-italic">Los cambios se aplicarán a todos</span>
+      </div>
+      <div class="card cv-card">
+        <div class="table-responsive">
+          <table class="table table-dark table-hover mb-0 align-middle">
+            <thead>
+              <tr class="border-secondary">
+                <th class="text-secondary small fw-normal ps-4">Título</th>
+                <th class="text-secondary small fw-normal">Serie</th>
+                <th class="text-secondary small fw-normal">Antes</th>
+                <th class="text-secondary small fw-normal">
+                  <i class="bi bi-arrow-right text-warning me-1"></i>Después
+                </th>
+              </tr>
+            </thead>
+            <tbody id="previewBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Success message -->
+    <div id="successMsg" class="alert alert-success d-none mt-3">
+      <i class="bi bi-check-circle me-2"></i><span id="successText"></span>
+      <a href="{{ url_for('index') }}" class="ms-2 fw-semibold">Ver colección →</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let previewData = [];
+
+async function doPreview() {
+  const find  = document.getElementById('frFind').value.trim();
+  if (!find) { showMsg('Escribí el texto a buscar.','warning'); return; }
+  const body = {
+    field:          document.getElementById('frField').value,
+    find,
+    replace:        document.getElementById('frReplace').value,
+    case_sensitive: document.getElementById('frCaseSensitive').checked,
+    preview:        true,
+  };
+  try {
+    const res  = await fetch('/api/find-replace', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!data.ok) { showMsg(data.msg,'warning'); return; }
+    previewData = data.preview || [];
+    const total = data.count || 0;
+    document.getElementById('previewCount').textContent = total;
+    document.getElementById('applyCount').textContent   = total;
+    document.getElementById('btnApply').disabled = total === 0;
+    document.getElementById('previewPanel').classList.remove('d-none');
+    document.getElementById('successMsg').classList.add('d-none');
+
+    const tbody = document.getElementById('previewBody');
+    tbody.innerHTML = '';
+    if (!previewData.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="text-center text-secondary py-4">Sin resultados en vista previa.</td></tr>';
+      return;
+    }
+    previewData.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.className = 'border-secondary';
+      tr.innerHTML = `
+        <td class="ps-4 small">${esc(r.title)}</td>
+        <td class="small text-secondary">${esc(r.series||'—')}</td>
+        <td class="small text-secondary text-decoration-line-through">${esc(r.old)}</td>
+        <td class="small text-warning fw-semibold">${esc(r.new||'(vacío)')}</td>`;
+      tbody.appendChild(tr);
+    });
+    if (total > previewData.length) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td colspan="4" class="text-center text-secondary small py-2">… y ${total - previewData.length} más</td>`;
+      tbody.appendChild(tr);
+    }
+  } catch(e) { showMsg('Error de conexión.', 'danger'); }
+}
+
+async function doApply() {
+  const find  = document.getElementById('frFind').value.trim();
+  if (!find) return;
+  if (!confirm(`¿Aplicar el reemplazo a ${document.getElementById('applyCount').textContent} cómics? Esta acción no se puede deshacer.`)) return;
+
+  const body = {
+    field:          document.getElementById('frField').value,
+    find,
+    replace:        document.getElementById('frReplace').value,
+    case_sensitive: document.getElementById('frCaseSensitive').checked,
+    preview:        false,
+  };
+  const btn = document.getElementById('btnApply');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Aplicando…';
+  try {
+    const res  = await fetch('/api/find-replace', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      document.getElementById('successText').textContent = data.msg;
+      document.getElementById('successMsg').classList.remove('d-none');
+      document.getElementById('previewPanel').classList.add('d-none');
+      document.getElementById('frFind').value    = '';
+      document.getElementById('frReplace').value = '';
+      btn.disabled = true;
+      btn.innerHTML = '<i class="bi bi-check2-all me-1"></i>Aplicar a 0';
+    } else {
+      showMsg(data.msg||'Error.','danger');
+      btn.disabled = false;
+      btn.innerHTML = `<i class="bi bi-check2-all me-1"></i>Aplicar a ${document.getElementById('applyCount').textContent}`;
+    }
+  } catch(e) {
+    showMsg('Error de conexión.','danger');
+    btn.disabled = false;
+  }
+}
+
+document.getElementById('btnPreview').addEventListener('click', doPreview);
+document.getElementById('btnApply').addEventListener('click', doApply);
+document.getElementById('frFind').addEventListener('keydown', e => { if(e.key==='Enter') doPreview(); });
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showMsg(msg, type='warning') {
+  const t=document.createElement('div');
+  t.className=`alert alert-${type} position-fixed bottom-0 end-0 m-3 shadow`;
+  t.style.zIndex=9999;
+  t.textContent=msg;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),3500);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% block title %}Estadísticas — Comic Vault{% endblock %}
+
+{% block content %}
+<h2 class="cv-heading my-4">Estadísticas</h2>
+
+<!-- KPI row 1 -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card cv-card cv-kpi h-100">
+      <div class="card-body text-center">
+        <i class="bi bi-currency-dollar text-warning cv-kpi-icon"></i>
+        <div class="cv-kpi-value">${{ "%.0f"|format(total_spent) }}</div>
+        <div class="cv-kpi-label">Total invertido</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card cv-card cv-kpi h-100">
+      <div class="card-body text-center">
+        <i class="bi bi-journals text-info cv-kpi-icon"></i>
+        <div class="cv-kpi-value">{{ total_comics }}</div>
+        <div class="cv-kpi-label">Cómics totales</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card cv-card cv-kpi h-100">
+      <div class="card-body text-center">
+        <i class="bi bi-check2-circle text-success cv-kpi-icon"></i>
+        <div class="cv-kpi-value">{{ read_count }}</div>
+        <div class="cv-kpi-label">Leídos</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card cv-card cv-kpi h-100">
+      <div class="card-body text-center">
+        <i class="bi bi-bookmark text-secondary cv-kpi-icon"></i>
+        <div class="cv-kpi-value">{{ unread_count }}</div>
+        <div class="cv-kpi-label">Sin leer</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if total_comics > 0 %}
+{% set avg_price = total_spent / total_comics %}
+
+<!-- KPI row 2 -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-3">
+    <div class="card cv-card text-center">
+      <div class="card-body py-3">
+        <div class="text-secondary small mb-1">Precio promedio</div>
+        <div class="fw-bold fs-4 text-warning">${{ "%.0f"|format(avg_price) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-3">
+    <div class="card cv-card text-center">
+      <div class="card-body py-3">
+        <div class="text-secondary small mb-1">Rating promedio</div>
+        <div class="fw-bold fs-5">
+          {% for i in range(1,6) %}
+            <i class="bi bi-star{% if i<=avg_rating|round %}-fill text-warning{% else %} text-secondary{% endif %}" style="font-size:.9rem"></i>
+          {% endfor %}
+          <span class="ms-1">{{ "%.1f"|format(avg_rating) }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-3">
+    <div class="card cv-card text-center">
+      <div class="card-body py-3">
+        <div class="text-secondary small mb-1">% Leídos</div>
+        <div class="fw-bold fs-4 text-success">{{ "%.0f"|format((read_count/total_comics*100) if total_comics else 0) }}%</div>
+      </div>
+    </div>
+  </div>
+  <!-- Cómic vs Manga -->
+  {% if comic_count > 0 and manga_count > 0 %}
+  <div class="col-sm-3">
+    <div class="card cv-card text-center">
+      <div class="card-body py-3">
+        <div class="text-secondary small mb-1">Cómic / Manga</div>
+        <div class="fw-bold fs-5">
+          <span class="text-info">{{ comic_count }}</span>
+          <span class="text-secondary mx-1">/</span>
+          <span class="text-warning">{{ manga_count }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Row 1: Status donut + Category + Monthly/Rating -->
+<div class="row g-4 mb-4">
+
+  <!-- Leído vs Sin leer -->
+  <div class="col-md-3">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Leídos vs Sin leer</h6>
+        <canvas id="statusChart" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cómic vs Manga -->
+  {% if comic_count > 0 or manga_count > 0 %}
+  <div class="col-md-3">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Cómic vs Manga</h6>
+        <canvas id="categoryChart" height="220"></canvas>
+        {% if comic_count > 0 and manga_count > 0 %}
+        <div class="mt-3 text-center">
+          <small class="text-secondary">
+            <span class="text-info">Cómic:</span> ${{ "%.0f"|format(comic_spent) }} ·
+            <span class="text-warning">Manga:</span> ${{ "%.0f"|format(manga_spent) }}
+          </small>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Rating distribution -->
+  <div class="col-md-3">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Distribución puntuación</h6>
+        {% if rating_data|sum > 0 %}
+          <canvas id="ratingChart" height="220"></canvas>
+        {% else %}
+          <div class="text-secondary text-center mt-4"><i class="bi bi-star" style="font-size:2rem"></i><p class="mt-2 small">Sin puntuaciones aún.</p></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Comics por editorial (donut) -->
+  <div class="col-md-3">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Por editorial</h6>
+        {% if by_publisher %}
+          <canvas id="publisherChart" height="220"></canvas>
+        {% else %}
+          <div class="text-secondary text-center mt-4"><p class="small">Sin datos.</p></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: Gasto por serie (horizontal bar) — NUEVO -->
+{% if by_series %}
+<div class="row g-4 mb-4">
+  <div class="col-12">
+    <div class="card cv-card">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">
+          <i class="bi bi-currency-dollar text-warning me-1"></i>Total gastado por serie (Top 12)
+        </h6>
+        <canvas id="seriesSpentChart" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Row 3: Progress + Read ratio -->
+<div class="row g-4 mb-4">
+  {% if series_progress %}
+  <div class="col-md-7">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Progreso de series</h6>
+        <ul class="list-unstyled mb-0">
+          {% for s in series_progress %}
+          {% set pct = [(s.owned / s.total_issues * 100)|int, 100]|min %}
+          {% set rpct = [(s.read_count / s.total_issues * 100)|int, 100]|min %}
+          <li class="mb-3">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="small fw-medium text-truncate me-2" style="max-width:220px">{{ s.name }}</span>
+              <span class="text-secondary small">{{ s.owned }}/{{ s.total_issues }}</span>
+            </div>
+            <div class="progress mb-1" style="height:6px;background:rgba(255,255,255,.08)">
+              <div class="progress-bar bg-warning" style="width:{{ pct }}%"></div>
+            </div>
+            <div class="progress" style="height:3px;background:rgba(255,255,255,.05)">
+              <div class="progress-bar bg-success" style="width:{{ rpct }}%"></div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="mt-3 d-flex gap-3">
+          <span class="small"><span class="d-inline-block rounded me-1" style="width:10px;height:10px;background:#ffc107"></span>Tengo</span>
+          <span class="small"><span class="d-inline-block rounded me-1" style="width:10px;height:10px;background:#198754"></span>Leído</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if series_read_ratio %}
+  <div class="col-md-5">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Ratio leído por serie</h6>
+        <ul class="list-unstyled mb-0">
+          {% for s in series_read_ratio %}
+          {% set pct = (s[2] / s[1] * 100)|int %}
+          <li class="mb-2">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="small fw-medium text-truncate me-2" style="max-width:180px">{{ s[0] }}</span>
+              <span class="small {% if pct==100 %}text-success{% elif pct>=50 %}text-warning{% else %}text-secondary{% endif %}">{{ s[2] }}/{{ s[1] }} ({{ pct }}%)</span>
+            </div>
+            <div class="progress" style="height:5px;background:rgba(255,255,255,.08)">
+              <div class="progress-bar {% if pct==100 %}bg-success{% elif pct>=50 %}bg-warning{% else %}bg-secondary{% endif %}" style="width:{{ pct }}%"></div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Row 4: Por editorial detalle + Top autores + Mejor puntuados -->
+<div class="row g-4 mb-4">
+
+  <!-- Por editorial: total / leídos / sin leer -->
+  {% if pub_breakdown %}
+  <div class="col-md-5">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">
+          <i class="bi bi-building me-1"></i>Por editorial — leídos vs sin leer
+        </h6>
+        <ul class="list-unstyled mb-0">
+          {% for p in pub_breakdown %}
+          {% set pct = (p.read_n / p.total * 100)|int if p.total else 0 %}
+          <li class="mb-3">
+            <div class="d-flex justify-content-between align-items-start mb-1">
+              <span class="small fw-medium text-truncate me-2" style="max-width:160px">{{ p.pub }}</span>
+              <div class="text-end flex-shrink-0">
+                <span class="text-success small">{{ p.read_n }} leídos</span>
+                {% if p.unread_n > 0 %}
+                  <span class="text-warning small ms-2">{{ p.unread_n }} pendientes</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="progress" style="height:6px;background:rgba(255,255,255,.08)">
+              <div class="progress-bar {% if pct==100 %}bg-success{% elif pct>=50 %}bg-warning{% else %}bg-secondary{% endif %}" style="width:{{ pct }}%"></div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if top_authors %}
+  <div class="col-md-3">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Top autores</h6>
+        <ul class="list-unstyled mb-0">
+          {% set max_qty = top_authors[0][1] %}
+          {% for auth in top_authors %}
+          <li class="mb-2">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="small fw-medium text-truncate me-2" style="max-width:160px">{{ auth[0] }}</span>
+              <span class="badge bg-dark border border-secondary text-secondary" style="font-size:.65rem">{{ auth[1] }}</span>
+            </div>
+            <div class="progress" style="height:4px;background:rgba(255,255,255,.08)">
+              <div class="progress-bar" style="width:{{ (auth[1]/max_qty*100)|int }}%;background:#0dcaf0"></div>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if top_rated %}
+  <div class="col-md-4">
+    <div class="card cv-card h-100">
+      <div class="card-body">
+        <h6 class="text-secondary text-uppercase small mb-3">Mejor puntuados</h6>
+        <ul class="list-group list-group-flush">
+          {% for c in top_rated %}
+          <li class="list-group-item bg-transparent border-secondary px-0 py-2 d-flex justify-content-between align-items-center">
+            <div>
+              <span class="fw-medium">{{ c.title }}</span>
+              {% if c.series %}<span class="text-secondary ms-1 small">{{ c.series }}{% if c.number %} #{{ c.number }}{% endif %}</span>{% endif %}
+              <div>{% for i in range(1,6) %}<i class="bi bi-star{% if i<=c.rating %}-fill text-warning{% else %} text-secondary{% endif %}" style="font-size:.75rem"></i>{% endfor %}</div>
+            </div>
+            {% if c.price %}<span class="text-warning fw-semibold">${{ "%.0f"|format(c.price) }}</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% else %}
+<div class="text-center py-5 text-secondary">
+  <i class="bi bi-bar-chart" style="font-size:4rem"></i>
+  <h4 class="mt-3">Todavía no hay datos</h4>
+  <a href="{{ url_for('add_comic') }}" class="btn btn-warning mt-2"><i class="bi bi-plus-lg me-1"></i>Agregar cómic</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if total_comics > 0 %}
+<script>
+Chart.defaults.color = '#adb5bd';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.07)';
+const palette = ['#ffc107','#0dcaf0','#6f42c1','#20c997','#fd7e14','#e83e8c','#0d6efd','#198754','#dc3545','#adb5bd','#6c757d','#fff'];
+
+new Chart(document.getElementById('statusChart'), {
+  type: 'doughnut',
+  data: { labels: ['Leídos','Sin leer'],
+    datasets: [{ data: [{{ read_count }},{{ unread_count }}], backgroundColor: ['#198754','#6c757d'], borderWidth: 0 }]},
+  options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+});
+
+{% if comic_count > 0 or manga_count > 0 %}
+new Chart(document.getElementById('categoryChart'), {
+  type: 'doughnut',
+  data: { labels: ['Cómic','Manga'],
+    datasets: [{ data: [{{ comic_count }},{{ manga_count }}], backgroundColor: ['#0dcaf0','#ffc107'], borderWidth: 0 }]},
+  options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+});
+{% endif %}
+
+{% if rating_data|sum > 0 %}
+new Chart(document.getElementById('ratingChart'), {
+  type: 'bar',
+  data: { labels: ['★','★★','★★★','★★★★','★★★★★'],
+    datasets: [{ data: {{ rating_data|tojson }}, backgroundColor: ['#6c757d','#adb5bd','#ffc107','#fd7e14','#dc3545'], borderWidth: 0, borderRadius: 4 }]},
+  options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+});
+{% endif %}
+
+{% if by_publisher %}
+const pubData = {{ by_publisher|tojson }};
+new Chart(document.getElementById('publisherChart'), {
+  type: 'doughnut',
+  data: { labels: pubData.map(r=>r[0]), datasets: [{ data: pubData.map(r=>r[1]), backgroundColor: palette.slice(0,pubData.length), borderWidth: 0, hoverOffset: 6 }]},
+  options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 10 } } } }
+});
+{% endif %}
+
+{% if by_series %}
+const seriesData = {{ by_series|tojson }};
+new Chart(document.getElementById('seriesSpentChart'), {
+  type: 'bar',
+  data: {
+    labels: seriesData.map(r=>r[0]),
+    datasets: [{
+      label: 'Gastado ($)', data: seriesData.map(r=>r[1]),
+      backgroundColor: 'rgba(255,193,7,0.7)', borderColor: '#ffc107', borderWidth: 1, borderRadius: 4
+    }]
+  },
+  options: {
+    indexAxis: 'y', responsive: true,
+    plugins: { legend: { display: false } },
+    scales: { x: { beginAtZero: true, ticks: { callback: v => '$'+v } } }
+  }
+});
+{% endif %}
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,679 @@
+{% extends "base.html" %}
+{% block title %}Asignar portadas — Comic Vault{% endblock %}
+
+{% block content %}
+<div class="my-4">
+  <div class="d-flex align-items-center mb-2">
+    <a href="{{ url_for('index') }}" class="btn btn-sm btn-outline-secondary me-3">
+      <i class="bi bi-arrow-left"></i>
+    </a>
+    <div>
+      <h2 class="cv-heading mb-0">Asignar portadas — {{ series }}</h2>
+      <small class="text-secondary">{{ comics|length }} tomo{{ 's' if comics|length != 1 }} · hacé clic en cada portada para cambiarla</small>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="card cv-card mb-4 mt-3">
+    <div class="card-body py-3 px-4">
+
+      <!-- Tabs -->
+      <ul class="nav nav-pills mb-3 gap-2">
+        <li class="nav-item">
+          <button class="nav-link active" id="tabSearch" onclick="switchTab('search')">
+            <i class="bi bi-search me-1"></i>Buscar en internet
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" id="tabUpload" onclick="switchTab('upload')">
+            <i class="bi bi-upload me-1"></i>Subir mis imágenes
+          </button>
+        </li>
+      </ul>
+
+      <!-- Search panel -->
+      <div id="panelSearch">
+        <div class="row g-2 align-items-end">
+          <div class="col-sm-5">
+            <label class="form-label small fw-semibold">Buscar portada automáticamente para todos</label>
+            <div class="input-group">
+              <span class="input-group-text cv-input-addon"><i class="bi bi-search"></i></span>
+              <input type="text" id="globalSearchInput" class="form-control cv-input"
+                     value="{{ series }}" placeholder="Nombre de la serie…">
+            </div>
+          </div>
+          <div class="col-sm-2">
+            <button class="btn btn-outline-warning w-100" id="btnGlobalSearch">
+              <i class="bi bi-magic me-1"></i>Auto-buscar todas
+            </button>
+          </div>
+          <div class="col-sm-2 ms-auto">
+            <a href="{{ url_for('index') }}" class="btn btn-warning w-100 fw-semibold">
+              <i class="bi bi-check2-all me-1"></i>Finalizar
+            </a>
+          </div>
+        </div>
+        <div class="mt-2">
+          <small class="text-secondary">
+            <i class="bi bi-lightbulb me-1 text-warning"></i>
+            Auto-busca asigna la portada correcta a cada tomo por número. Después podés corregir las que no te gusten haciendo clic.
+          </small>
+        </div>
+      </div>
+
+      <!-- Upload panel -->
+      <div id="panelUpload" class="d-none">
+        <p class="text-secondary small mb-3">
+          Arrastrá o seleccioná varias imágenes a la vez. El sistema las asigna automáticamente al tomo cuyo número aparezca en el nombre del archivo (ej: <code class="text-warning">chainsaw_man_5.jpg</code> → tomo 5).
+          Para las que no matcheen podés asignarlas manualmente.
+        </p>
+        <div id="dropZone" class="border border-secondary border-dashed rounded p-4 text-center"
+             style="cursor:pointer;transition:border-color .2s;border-style:dashed!important;background:rgba(255,255,255,.02)"
+             ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)"
+             onclick="document.getElementById('batchFileInput').click()">
+          <i class="bi bi-cloud-upload text-secondary" style="font-size:3rem"></i>
+          <p class="mt-2 mb-1 fw-semibold">Arrastrá imágenes acá</p>
+          <p class="text-secondary small mb-0">o hacé clic para seleccionarlas — JPG, PNG, WebP</p>
+        </div>
+        <input type="file" id="batchFileInput" accept="image/*" multiple class="d-none"
+               onchange="handleFileSelect(this.files)">
+
+        <!-- Pending uploads list -->
+          <div id="pendingUploads" class="mt-3 d-none">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-secondary small fw-semibold">IMÁGENES CARGADAS</span>
+            <div class="d-flex gap-2">
+              <button class="btn btn-sm btn-outline-secondary" id="btnAssignOrder" title="Asignar según orden de subida">
+                <i class="bi bi-list-nested me-1"></i>Asignar por orden
+              </button>
+              <button class="btn btn-sm btn-outline-warning" id="btnAssignAll">
+                <i class="bi bi-lightning-fill me-1"></i>Asignar automáticamente
+              </button>
+            </div>
+          </div>
+          <div id="uploadList" class="row g-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Progress bar for auto-search -->
+  <div id="globalProgress" class="d-none mb-4">
+    <div class="d-flex justify-content-between mb-1">
+      <small class="text-secondary" id="progressText">Buscando portadas…</small>
+      <small class="text-warning" id="progressPct">0%</small>
+    </div>
+    <div class="progress" style="height:6px;background:rgba(255,255,255,.1)">
+      <div class="progress-bar bg-warning" id="progressBar" style="width:0%"></div>
+    </div>
+  </div>
+
+  <!-- Comics grid -->
+  <div class="row g-3" id="coversGrid">
+    {% for c in comics %}
+    <div class="col-6 col-sm-4 col-md-3 col-lg-2" id="col-{{ c.id }}">
+      <div class="card cv-comic-card h-100 position-relative">
+
+        <!-- Status badge -->
+        <span class="position-absolute" style="top:6px;left:6px;z-index:10">
+          {% if c.cover %}
+            <span class="badge bg-success" id="status-{{ c.id }}" style="font-size:.6rem"><i class="bi bi-check2"></i> OK</span>
+          {% else %}
+            <span class="badge bg-secondary" id="status-{{ c.id }}" style="font-size:.6rem">Sin portada</span>
+          {% endif %}
+        </span>
+
+        <!-- Cover -->
+        <div class="cv-cover-wrap position-relative" style="cursor:pointer"
+             onclick="openCoverSearch({{ c.id }}, '{{ c.series|replace("'","\\'") }}', '{{ c.number }}')">
+          {% if c.cover %}
+            <img src="{{ url_for('get_cover', comic_id=c.id) }}" class="cv-cover" id="img-{{ c.id }}" alt="{{ c.title }}">
+          {% else %}
+            <div class="cv-cover-placeholder d-flex flex-column align-items-center justify-content-center" id="placeholder-{{ c.id }}">
+              <i class="bi bi-image text-secondary" style="font-size:2rem"></i>
+              <small class="text-secondary mt-1" style="font-size:.65rem">Clic para buscar</small>
+            </div>
+            <img src="" class="cv-cover d-none" id="img-{{ c.id }}" alt="{{ c.title }}">
+          {% endif %}
+          <!-- Hover -->
+          <div class="position-absolute d-flex align-items-center justify-content-center"
+               style="inset:0;background:rgba(0,0,0,.5);opacity:0;transition:opacity .15s"
+               onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0">
+            <i class="bi bi-search text-white" style="font-size:1.5rem"></i>
+          </div>
+        </div>
+
+        <div class="card-body p-2">
+          <p class="cv-comic-title mb-0" style="font-size:.75rem">{{ c.title }}</p>
+          {% if c.number %}<p class="cv-comic-meta text-secondary mb-0">#{{ c.number }}</p>{% endif %}
+        </div>
+
+        <!-- Spinner overlay -->
+        <div class="position-absolute align-items-center justify-content-center d-none"
+             id="spinner-{{ c.id }}"
+             style="inset:0;background:rgba(10,10,24,.8);border-radius:10px;z-index:20;display:flex!important">
+          <div class="spinner-border text-warning" style="width:1.5rem;height:1.5rem"></div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Cover search modal -->
+<div class="modal fade" id="coverModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title">
+          <i class="bi bi-image text-warning me-2"></i>Portada para <span id="modalTitle"></span>
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <!-- Tabs inside modal -->
+        <ul class="nav nav-pills mb-3 gap-2">
+          <li class="nav-item"><button class="nav-link active" onclick="switchModalTab('internet')"><i class="bi bi-search me-1"></i>Internet</button></li>
+          <li class="nav-item"><button class="nav-link" onclick="switchModalTab('file')"><i class="bi bi-upload me-1"></i>Archivo</button></li>
+        </ul>
+
+        <!-- Internet search -->
+        <div id="modalTabInternet">
+          <div class="d-flex gap-2 mb-3">
+            <input type="text" id="modalSearchInput" class="form-control cv-input" placeholder="Buscar portada…">
+            <button class="btn btn-warning px-3" id="btnModalSearch"><i class="bi bi-search"></i></button>
+          </div>
+          <div id="modalStatus" class="text-center text-secondary py-3 d-none">
+            <span class="spinner-border spinner-border-sm text-warning me-2"></span>Buscando…
+          </div>
+          <div id="modalError" class="alert alert-danger d-none"></div>
+          <div id="modalGrid" class="row g-2"></div>
+        </div>
+
+        <!-- File upload -->
+        <div id="modalTabFile" class="d-none">
+          <div id="modalDropZone" class="border border-secondary rounded p-4 text-center mb-3"
+               style="cursor:pointer;border-style:dashed!important;background:rgba(255,255,255,.02)"
+               ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleModalDrop(event)"
+               onclick="document.getElementById('modalFileInput').click()">
+            <i class="bi bi-cloud-upload text-secondary" style="font-size:2.5rem"></i>
+            <p class="mt-2 mb-0">Arrastrá una imagen o hacé clic para seleccionar</p>
+            <small class="text-secondary">JPG, PNG, WebP</small>
+          </div>
+          <input type="file" id="modalFileInput" accept="image/*" class="d-none"
+                 onchange="handleModalFile(this.files[0])">
+          <div id="modalFilePreview" class="text-center d-none">
+            <img id="modalPreviewImg" src="" style="max-height:200px;border-radius:8px;object-fit:contain">
+            <div class="mt-2">
+              <button class="btn btn-warning fw-semibold px-4" onclick="uploadModalFile()">
+                <i class="bi bi-check2 me-1"></i>Usar esta imagen
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-secondary">
+        <button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Assign pending upload modal -->
+<div class="modal fade" id="assignModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content" style="background:#1a1a2e;border:1px solid rgba(255,255,255,.1)">
+      <div class="modal-header border-secondary py-2">
+        <h6 class="modal-title text-white">Asignar portada</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <img id="assignPreview" src="" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px;margin-bottom:12px">
+        <label class="form-label small">¿A qué tomo asignás esta imagen?</label>
+        <select id="assignSelect" class="form-select cv-input">
+          {% for c in comics %}
+          <option value="{{ c.id }}" data-number="{{ c.number }}">{{ c.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="modal-footer border-secondary py-2">
+        <button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-sm btn-warning fw-semibold px-3" onclick="confirmAssign()">Asignar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const coverModal  = new bootstrap.Modal(document.getElementById('coverModal'));
+const assignModal = new bootstrap.Modal(document.getElementById('assignModal'));
+const SOURCE_COLORS = {mangadex:'#FF6740',anilist:'#02A9FF','Google Books':'#4285F4','Open Library':'#75b798'};
+let activeComicId  = null;
+let activeNumber   = '';
+let pendingFileBlob = null;
+let assignFileBlob  = null;
+
+// Comic data for matching
+const comicsData = [
+  {% for c in comics %}
+  {id: {{ c.id }}, number: '{{ c.number }}', title: '{{ c.title|replace("'","\\'") }}'},
+  {% endfor %}
+];
+
+// ── Tab switching ──────────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.getElementById('panelSearch').classList.toggle('d-none', tab !== 'search');
+  document.getElementById('panelUpload').classList.toggle('d-none', tab !== 'upload');
+  document.getElementById('tabSearch').classList.toggle('active', tab === 'search');
+  document.getElementById('tabUpload').classList.toggle('active', tab !== 'search');
+}
+
+function switchModalTab(tab) {
+  document.getElementById('modalTabInternet').classList.toggle('d-none', tab !== 'internet');
+  document.getElementById('modalTabFile').classList.toggle('d-none', tab !== 'file');
+  document.querySelectorAll('#coverModal .nav-link').forEach((btn,i) => {
+    btn.classList.toggle('active', (tab==='internet' && i===0)||(tab==='file' && i===1));
+  });
+}
+
+// ── Open cover search modal ────────────────────────────────────────────────────
+function openCoverSearch(id, series, number) {
+  activeComicId = id;
+  activeNumber  = number;
+  document.getElementById('modalTitle').textContent = series + (number ? ' #' + number : '');
+  document.getElementById('modalSearchInput').value = series + (number ? ' ' + number : '');
+  document.getElementById('modalGrid').innerHTML    = '';
+  document.getElementById('modalError').classList.add('d-none');
+  document.getElementById('modalFilePreview').classList.add('d-none');
+  switchModalTab('internet');
+  coverModal.show();
+  doModalSearch();
+}
+
+document.getElementById('btnModalSearch').addEventListener('click', doModalSearch);
+document.getElementById('modalSearchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doModalSearch();
+});
+
+async function doModalSearch() {
+  const q = document.getElementById('modalSearchInput').value.trim();
+  if (!q) return;
+  document.getElementById('modalStatus').classList.remove('d-none');
+  document.getElementById('modalGrid').innerHTML = '';
+  document.getElementById('modalError').classList.add('d-none');
+  const parts  = q.match(/^(.+?)\s+(\d+)$/);
+  const series = parts ? parts[1] : q;
+  const number = parts ? parts[2] : activeNumber;
+  try {
+    const res  = await fetch('/api/cover-search?' + new URLSearchParams({q, series, number}));
+    const data = await res.json();
+    renderModalResults(data.results || []);
+  } catch(e) {
+    document.getElementById('modalError').textContent = 'Error de conexión.';
+    document.getElementById('modalError').classList.remove('d-none');
+  } finally {
+    document.getElementById('modalStatus').classList.add('d-none');
+  }
+}
+
+function renderModalResults(results) {
+  const grid = document.getElementById('modalGrid');
+  if (!results.length) {
+    grid.innerHTML = '<div class="col-12 text-center text-secondary py-3"><i class="bi bi-search" style="font-size:2rem"></i><p class="mt-2">Sin resultados. Probá otro término.</p></div>';
+    return;
+  }
+  grid.innerHTML = '';
+  results.forEach(r => {
+    const col = document.createElement('div');
+    col.className = 'col-3 col-sm-2';
+    const srcColor = SOURCE_COLORS[r.source] || '#adb5bd';
+    col.innerHTML = `
+      <div style="cursor:pointer;border-radius:6px;overflow:hidden;aspect-ratio:2/3;background:#0a0a18;position:relative"
+           title="${(r.title||'').replace(/"/g,'&quot;')}" onclick="selectCoverUrl('${(r.full||r.thumb||'').replace(/'/g,"\\'")}')">
+        <img src="${r.thumb||''}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block"
+             onerror="this.closest('div').style.display='none'">
+        ${r.source?`<div style="position:absolute;bottom:0;left:0;right:0;font-size:.5rem;padding:2px 4px;background:rgba(0,0,0,.8);color:${srcColor};font-weight:700;text-align:center">${r.source}</div>`:''}
+      </div>`;
+    grid.appendChild(col);
+  });
+}
+
+async function selectCoverUrl(url) {
+  if (!url || !activeComicId) return;
+  coverModal.hide();
+  await saveCoverFromUrl(activeComicId, url);
+}
+
+// ── Modal file upload ──────────────────────────────────────────────────────────
+function handleModalFile(file) {
+  if (!file) return;
+  pendingFileBlob = file;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById('modalPreviewImg').src = e.target.result;
+    document.getElementById('modalFilePreview').classList.remove('d-none');
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleModalDrop(e) {
+  e.preventDefault();
+  e.currentTarget.style.borderColor = '';
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) handleModalFile(file);
+}
+
+async function uploadModalFile() {
+  if (!pendingFileBlob || !activeComicId) return;
+  coverModal.hide();
+  showSpinner(activeComicId, true);
+  try {
+    await saveCoverFromBlob(activeComicId, pendingFileBlob);
+  } finally {
+    showSpinner(activeComicId, false);
+    pendingFileBlob = null;
+  }
+}
+
+// ── Drag-drop helpers ─────────────────────────────────────────────────────────
+function handleDragOver(e) {
+  e.preventDefault();
+  e.currentTarget.style.borderColor = '#ffc107';
+}
+function handleDragLeave(e) {
+  e.currentTarget.style.borderColor = '';
+}
+function handleDrop(e) {
+  e.preventDefault();
+  e.currentTarget.style.borderColor = '';
+  handleFileSelect(e.dataTransfer.files);
+}
+
+function extractFileOrder(filename) {
+  const name = (filename || '').replace(/[_\-]/g, ' ');
+  const match = name.match(/(\d+)/);
+  return match ? parseInt(match[1], 10) : Number.MAX_SAFE_INTEGER;
+}
+
+function handleFileSelect(files) {
+  if (!files || !files.length) return;
+  const panel = document.getElementById('pendingUploads');
+  panel.classList.remove('d-none');
+  const list = document.getElementById('uploadList');
+  const startIndex = list.children.length;
+  const orderedFiles = [...files].map((file, index) => ({file, index, order: extractFileOrder(file.name)}));
+  orderedFiles.sort((a, b) => {
+    if (a.order !== b.order) return a.order - b.order;
+    return a.index - b.index;
+  });
+  orderedFiles.forEach(({file}, index) => {
+    if (!file.type.startsWith('image/')) return;
+    const col  = document.createElement('div');
+    col.className = 'col-4 col-sm-3 col-md-2';
+    col.dataset.index = startIndex + index;
+    col.dataset.filename = file.name || '';
+    col._blob = file;
+    col._preview = '';
+    list.appendChild(col);
+
+    const reader = new FileReader();
+    reader.onload = e => {
+      const blob = file;
+      col.innerHTML = `
+        <div style="border-radius:8px;overflow:hidden;background:#0a0a18;position:relative">
+          <div style="aspect-ratio:2/3;overflow:hidden">
+            <img src="${e.target.result}" style="width:100%;height:100%;object-fit:cover;display:block">
+          </div>
+          <div style="padding:6px;font-size:.65rem">
+            <input type="text" class="form-control form-control-sm mb-1" value="${(file.name||'').replace(/"/g,'&quot;')}" style="font-size:.72rem;padding:.25rem .5rem">
+            <div class="d-grid gap-1">
+              <button class="btn btn-sm btn-outline-primary w-100 py-0" style="font-size:.7rem" onclick="openAssignModal(this)">Elegir tomo</button>
+            </div>
+          </div>
+        </div>`;
+      const btn = col.querySelector('button');
+      btn._blob = blob;
+      btn._preview = e.target.result;
+      col._preview = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function parseFilenameOrder(item) {
+  const input = item.querySelector('input');
+  const name = (input?.value || item.dataset.filename || '').replace(/[_\-]/g, ' ');
+  const match = name.match(/(\d+)/);
+  return {
+    number: match ? parseInt(match[1], 10) : Number.MAX_SAFE_INTEGER,
+    index: parseInt(item.dataset.index) || 0
+  };
+}
+
+async function assignByUploadOrder() {
+  const items = [...document.querySelectorAll('#uploadList > div')].sort((a, b) => {
+    const aKey = parseFilenameOrder(a);
+    const bKey = parseFilenameOrder(b);
+    if (aKey.number !== bKey.number) return aKey.number - bKey.number;
+    return aKey.index - bKey.index;
+  });
+  if (!items.length) {
+    showToast('No hay imágenes cargadas.', 'warning');
+    return;
+  }
+
+  let assigned = 0;
+  for (let index = 0; index < items.length && index < comicsData.length; index++) {
+    const item = items[index];
+    const comic = comicsData[index];
+    if (!comic) continue;
+    const blob = item._blob;
+    const preview = item._preview;
+    if (!blob && !preview) continue;
+
+    if (blob) {
+      await saveCoverFromBlob(comic.id, blob);
+      assigned++;
+      continue;
+    }
+
+    showSpinner(comic.id, true);
+    try {
+      const [prefix, imageB64] = preview.split(',');
+      const mime = prefix.split(':')[1]?.split(';')[0] || 'image/png';
+      const res = await fetch('/api/set-cover-b64', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({comic_id: comic.id, image_b64: imageB64, mime})
+      });
+      const data = await res.json();
+      if (data.ok) {
+        updateCardCover(comic.id, preview);
+        assigned++;
+      } else {
+        showToast('Error al guardar: ' + (data.msg || ''), 'danger');
+      }
+    } catch (e) {
+      showToast('Error de conexión.', 'danger');
+    } finally {
+      showSpinner(comic.id, false);
+    }
+  }
+
+  showToast(`Asignadas ${assigned} portada${assigned === 1 ? '' : 's'} por orden`, assigned ? 'success' : 'warning');
+}
+
+document.getElementById('btnAssignOrder')?.addEventListener('click', assignByUploadOrder);
+
+// ── Assign uploaded image ─────────────────────────────────────────────────────
+async function saveUploadedBlob(comicId) {
+  showSpinner(comicId, true);
+  // Find the blob from the button that triggered this
+  // We use the btn directly since this is called from onclick
+  // Actually find the blob via event — we store on button via closure
+  // Fall back to using /api/set-cover with base64
+  // Find button in uploadList that has comicId
+  // Simpler: get the img preview from the same card
+  const col   = event?.currentTarget?.closest('.col-4,.col-3,.col-2') || event?.target?.closest('[class*="col-"]');
+  const img   = col?.querySelector('img');
+  const src   = img?.src;
+  if (!src) { showSpinner(comicId, false); return; }
+
+  try {
+    // Convert dataURL to blob and upload
+    const res  = await fetch('/api/set-cover-b64', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({comic_id: comicId, image_b64: src.split(',')[1], mime: src.split(';')[0].split(':')[1]})
+    });
+    const data = await res.json();
+    if (data.ok) updateCardCover(comicId, src);
+    else showToast('Error al guardar: ' + (data.msg||''), 'danger');
+  } catch(e) { showToast('Error de conexión.','danger'); }
+  finally { showSpinner(comicId, false); }
+}
+
+function openAssignModal(btn) {
+  assignFileBlob = btn._blob;
+  document.getElementById('assignPreview').src = btn._preview || '';
+  assignModal.show();
+}
+
+async function confirmAssign() {
+  const sel = document.getElementById('assignSelect');
+  const id  = parseInt(sel.value);
+  assignModal.hide();
+  if (!id) return;
+  const src = document.getElementById('assignPreview').src;
+  showSpinner(id, true);
+  try {
+    const res  = await fetch('/api/set-cover-b64', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({comic_id: id, image_b64: src.split(',')[1], mime: src.split(';')[0].split(':')[1]})
+    });
+    const data = await res.json();
+    if (data.ok) updateCardCover(id, src);
+    else showToast('Error al guardar.','danger');
+  } catch(e) { showToast('Error de conexión.','danger'); }
+  finally { showSpinner(id, false); }
+}
+
+// Walk through uploaded images and open assign modal for each to assign manually
+document.getElementById('btnAssignAll')?.addEventListener('click', async () => {
+  const buttons = document.querySelectorAll('#uploadList button');
+  for (const btn of buttons) {
+    // open modal for this image
+    btn.click();
+    // wait until modal is hidden (user confirmed or cancelled)
+    await new Promise(resolve => {
+      const modalEl = document.getElementById('assignModal');
+      const handler = () => { modalEl.removeEventListener('hidden.bs.modal', handler); resolve(); };
+      modalEl.addEventListener('hidden.bs.modal', handler);
+    });
+  }
+});
+
+// ── Save cover helpers ────────────────────────────────────────────────────────
+async function saveCoverFromUrl(id, url) {
+  showSpinner(id, true);
+  try {
+    const res  = await fetch('/api/set-cover', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({comic_id: id, cover_url: url}),
+    });
+    const data = await res.json();
+    if (data.ok) updateCardCover(id, url);
+    else showToast('No se pudo guardar: ' + (data.msg||''),'danger');
+  } catch(e) { showToast('Error de conexión.','danger'); }
+  finally { showSpinner(id, false); }
+}
+
+async function saveCoverFromBlob(id, blob) {
+  const reader = new FileReader();
+  reader.onload = async e => {
+    const src = e.target.result;
+    try {
+      const res  = await fetch('/api/set-cover-b64', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({comic_id: id, image_b64: src.split(',')[1], mime: blob.type})
+      });
+      const data = await res.json();
+      if (data.ok) updateCardCover(id, src);
+      else showToast('Error al guardar.','danger');
+    } catch(e) { showToast('Error de conexión.','danger'); }
+    finally { showSpinner(id, false); }
+  };
+  reader.readAsDataURL(blob);
+}
+
+function updateCardCover(id, src) {
+  const img  = document.getElementById('img-' + id);
+  const ph   = document.getElementById('placeholder-' + id);
+  const st   = document.getElementById('status-' + id);
+  img.src = src;
+  img.classList.remove('d-none');
+  if (ph) ph.classList.add('d-none');
+  if (st) { st.className='badge bg-success'; st.style.fontSize='.6rem'; st.innerHTML='<i class="bi bi-check2"></i> OK'; }
+}
+
+function showSpinner(id, show) {
+  const sp = document.getElementById('spinner-' + id);
+  if (!sp) return;
+  sp.classList.toggle('d-none', !show);
+  sp.style.display = show ? 'flex' : '';
+}
+
+// ── Global auto-search ────────────────────────────────────────────────────────
+document.getElementById('btnGlobalSearch').addEventListener('click', doGlobalSearch);
+
+async function doGlobalSearch() {
+  const query = document.getElementById('globalSearchInput').value.trim();
+  if (!query) return;
+  const cols  = document.querySelectorAll('[id^="col-"]');
+  const total = cols.length;
+  let done    = 0;
+  document.getElementById('globalProgress').classList.remove('d-none');
+  document.getElementById('btnGlobalSearch').disabled = true;
+
+  for (const col of cols) {
+    const id     = col.id.replace('col-','');
+    const numEl  = col.querySelector('.cv-comic-meta');
+    const number = numEl ? numEl.textContent.replace('#','').trim() : '';
+    showSpinner(id, true);
+    try {
+      const res    = await fetch('/api/cover-search?' + new URLSearchParams({q: query, series: query, number}));
+      const data   = await res.json();
+      const results = data.results || [];
+      let best = null;
+      if (number) {
+        best = results.find(r => {
+          const t = (r.title||'').toLowerCase();
+          return t.includes('#'+number) || t.endsWith(' '+number) || t.includes('vol.'+number);
+        });
+      }
+      if (!best && results.length) best = results[0];
+      if (best) await saveCoverFromUrl(parseInt(id), best.full || best.thumb);
+    } catch(e) {} finally { showSpinner(id, false); }
+
+    done++;
+    const pct = Math.round(done / total * 100);
+    document.getElementById('progressBar').style.width  = pct + '%';
+    document.getElementById('progressPct').textContent  = pct + '%';
+    document.getElementById('progressText').textContent = `Procesando ${done}/${total}…`;
+    await new Promise(r => setTimeout(r, 350));
+  }
+  document.getElementById('progressText').textContent = '¡Listo! Hacé clic en cualquier portada para cambiarla.';
+  document.getElementById('btnGlobalSearch').disabled = false;
+}
+
+function showToast(msg, type='success') {
+  const t=document.createElement('div');
+  t.className=`alert alert-${type} position-fixed bottom-0 end-0 m-3 shadow`;
+  t.style.zIndex=9999;
+  t.innerHTML=`<i class="bi bi-${type==='success'?'check-circle':'exclamation-triangle'} me-2"></i>${msg}`;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),4000);
+}
+</script>
+{% endblock %}
